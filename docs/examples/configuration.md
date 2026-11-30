@@ -138,11 +138,11 @@ inherited custom properties:
 | `--cached-icon-size` | `1.5em` | `1em` | The icon's size, relative to the font size of the text around it |
 | `--cached-icon-descent` | `.1667em` | `0px` | How far the icon reaches below the baseline, in the icon's own `em` |
 
-The library sets both on the class `df-component`, which every component puts on its root element, and which also
-marks the content of the menus the components open (select choices, the date and colour pickers, the RTF toolbar's
-menus): that content is rendered in an overlay outside the component's element and inherits nothing from it. An icon
-in a df component is therefore 1.5em of its text, the size of a `v-icon`; `cached-icon`s of the application outside
-df components keep `vue-cached-icon`'s 1em.
+The library sets both on the class `df-component`, which every component puts on its root element (`DfLabel` too,
+also when the application renders it on its own), and which also marks the content of the menus the components open
+(select choices, the date and colour pickers, the RTF toolbar's menus): that content is rendered in an overlay outside
+the component's element and inherits nothing from it. An icon in a df component is therefore 1.5em of its text, the
+size of a `v-icon`; `cached-icon`s of the application outside df components keep `vue-cached-icon`'s 1em.
 
 `useInputBase()` includes `df-component` in `densityClass`, so a component built on it carries the class on the element
 that binds `densityClass`.
