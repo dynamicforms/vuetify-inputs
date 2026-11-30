@@ -6,7 +6,7 @@
         <v-row>
           <v-col cols="12" md="4">
             <v-card variant="outlined" class="pa-4">
-              <div class="text-subtitle-1 mb-2">Binary Checkbox (allowNull: false)</div>
+              <div class="text-body-large mb-2">Binary Checkbox (allowNull: false)</div>
               <df-checkbox
                 :control="form.fields.binaryField"
                 :label="new Label('Binary checkbox', 'mdi-abacus')"
@@ -30,7 +30,7 @@
 
           <v-col cols="12" md="4">
             <v-card variant="outlined" class="pa-4">
-              <div class="text-subtitle-1 mb-2">Ternary Checkbox (allowNull: true)</div>
+              <div class="text-body-large mb-2">Ternary Checkbox (allowNull: true)</div>
               <df-checkbox
                 :control="form.fields.ternaryField"
                 :allow-null="true"
@@ -57,7 +57,7 @@
 
           <v-col cols="12" md="4">
             <v-card variant="outlined" class="pa-4">
-              <div class="text-subtitle-1 mb-2">Auto-Toggling Checkbox</div>
+              <div class="text-body-large mb-2">Auto-Toggling Checkbox</div>
               <df-checkbox
                 :control="form.fields.autoToggleField"
                 :label="new MdString('**Auto-toggling** every second')"
