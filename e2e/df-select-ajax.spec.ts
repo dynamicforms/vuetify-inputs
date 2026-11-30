@@ -41,7 +41,7 @@ async function chooseWithKeyboard(page: Page, query: string, option: RegExp) {
 }
 
 async function choosePython(page: Page, select: Locator) {
-  await select.locator('input').focus();
+  await select.locator('input:not([type="hidden"])').focus();
   await chooseWithKeyboard(page, 'Py', /Python\W+Dynamically typed/);
   await expect(selectedValue(page)).toHaveText(/Selected value:\s*py\s*$/);
 }
@@ -72,7 +72,7 @@ test('a chosen value is replaced with the keyboard only, without the old name en
   page,
 }) => {
   const select = await openDemo(page);
-  const input = select.locator('input');
+  const input = select.locator('input:not([type="hidden"])');
   await choosePython(page, select);
   await expect(select.locator('.v-chip')).toContainText('Python');
 
@@ -99,7 +99,7 @@ test('a chosen value is replaced with the keyboard only, without the old name en
 
 test('Backspace on the empty input clears the value, and so does the clear button', async ({ page }) => {
   const select = await openDemo(page);
-  const input = select.locator('input');
+  const input = select.locator('input:not([type="hidden"])');
 
   await choosePython(page, select);
   await page.keyboard.press('Escape');
@@ -124,7 +124,7 @@ test('with "Minimum query of two letters" one letter asks for more and two lette
   await expect(minimum).not.toBeChecked();
   await minimum.check();
 
-  await select.locator('input').focus();
+  await select.locator('input:not([type="hidden"])').focus();
   await page.keyboard.type('J');
   await expect(menu(page).getByText(MIN_QUERY_TEXT)).toBeVisible(FETCH);
   await expect(languageOptions(page)).toHaveCount(0);
@@ -139,7 +139,7 @@ test('with "Minimum query of two letters" one letter asks for more and two lette
 test('a query that matches no language shows "No languages found." after the fetch', async ({ page }) => {
   const select = await openDemo(page);
 
-  await select.locator('input').focus();
+  await select.locator('input:not([type="hidden"])').focus();
   await page.keyboard.type('xyz');
 
   await expect(menu(page).getByText(NO_DATA_TEXT)).toBeVisible(FETCH);

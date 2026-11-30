@@ -55,7 +55,7 @@ test('Enter and Space on a chip close button remove that chip only and move focu
   await page.keyboard.press('Enter');
   await expect(chips).toHaveText(['Banana', 'Cherry', 'Durian', 'Elderflower']);
   await expect(page.getByRole('button', { name: 'Remove Banana' })).toBeFocused();
-  await expect(basicSelect(page).locator('input')).toHaveAttribute('aria-expanded', 'false');
+  await expect(basicSelect(page).locator('input:not([type="hidden"])')).toHaveAttribute('aria-expanded', 'false');
 
   await page.keyboard.press(' ');
   await expect(chips).toHaveText(['Cherry', 'Durian', 'Elderflower']);
@@ -78,7 +78,7 @@ for (const [name, key] of [
     await page.goto('/examples/df-select');
     await expect(basicSelect(page)).toHaveClass(/v-autocomplete/);
     const chips = basicSelect(page).locator('.v-chip');
-    const input = basicSelect(page).locator('input');
+    const input = basicSelect(page).locator('input:not([type="hidden"])');
     const clear = basicSelect(page).getByRole('button', { name: 'Clear Choose your fruit' });
     await expect(chips).toHaveText(['Cherry']);
 
@@ -97,7 +97,7 @@ for (const [name, key] of [
 test('the input is described by the chosen choices', async ({ page }) => {
   await page.goto('/examples/df-select');
   await expect(basicSelect(page)).toHaveClass(/v-autocomplete/);
-  const input = basicSelect(page).locator('input');
+  const input = basicSelect(page).locator('input:not([type="hidden"])');
   await expect(input).toHaveAccessibleDescription('Cherry');
 
   await pickFruits(page);

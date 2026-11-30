@@ -41,7 +41,9 @@ test('the arrow keys move the day in the picker and Enter writes it', async ({ p
 test('right from the last column goes to the first column of the same row of the next month', async ({ page }) => {
   await card(page, 'Date Only Example').locator('input').click();
   await page.keyboard.press('ArrowRight');
-  await expect(picker(page).locator('[data-v-date="2026-04-13"]')).toHaveClass(/v-date-picker-month__day--selected/);
+  await expect(picker(page).locator('.v-date-picker-month__day:has([data-v-date="2026-04-13"])')).toHaveClass(
+    /v-date-picker-month__day--selected/,
+  );
   await page.keyboard.press('Enter');
   await expect(fieldValue(page, 'Date Only Example')).toHaveText('2026-04-13');
 });

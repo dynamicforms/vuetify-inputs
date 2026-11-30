@@ -198,16 +198,20 @@ test('df-actions in simple mode', async ({ page }) => {
 test('validators with errors shown', async ({ page }) => {
   await open(page, 'validators');
   const field = (label: string) =>
-    page.locator('.validators-form-demo .v-input', { has: page.locator('.v-label', { hasText: label }) }).first();
+    page
+      .locator('.validators-form-demo .v-input', {
+        has: page.locator('.v-label', { hasText: new RegExp(`^${label}$`) }),
+      })
+      .first();
   for (const [label, value] of [
     ['Username', '   '],
     ['Email', 'not an address'],
     ['Age', '5'],
     ['Bio', 'short'],
   ]) {
-    await field(label).locator('input, textarea:not([readonly])').first().fill(value);
+    await field(label).locator('input:not([type="hidden"]), textarea:not([readonly])').first().fill(value);
     await page.keyboard.press('Tab');
   }
-  await expect(page.locator('.validators-form-demo .v-input--error')).toHaveCount(4);
+  await expect(page.locator('.validators-form-demo .v-input--error')).toHaveCount(5);
   check(states.validatorErrors, await scan(page));
 });

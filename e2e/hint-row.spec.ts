@@ -17,7 +17,7 @@ for (const variant of ['outlined', 'underlined', 'plain']) {
     await openDensityDemo(page, { width: 1400, height: 1000 });
     await chooseDensityVariant(page, variant);
     await expect(page.locator('.hint-row .v-field').first()).toHaveClass(new RegExp(`v-field--variant-${variant}`));
-    await expect(page.locator('.hint-row .v-messages')).toContainText('A hint long enough');
+    await expect(page.locator('.hint-row .v-messages', { hasText: 'A hint long enough' })).toBeVisible();
 
     const bottoms = await controlBottoms(page);
     expect(bottoms).toHaveLength(4);
