@@ -96,7 +96,8 @@ async function downloadFile() {
   const url = await props.comms.getDownloadUrl(value.value);
   const link = document.createElement('a');
   link.href = url;
-  link.download = '';
+  // the last path segment of the identifier; a Content-Disposition file name of the response takes precedence
+  link.download = String(value.value).split('/').pop() ?? '';
   link.rel = 'noopener';
   link.click();
 }

@@ -53,6 +53,9 @@ export interface FileComms {
    * in that case.
    *
    * @param fileIdentifier the identifier that was returned by upload
+   * From a same-origin or blob URL the browser saves the file under the last path segment of the identifier,
+   * unless the response names it in a Content-Disposition header.
+   *
    * @return a URL the browser can fetch the file from directly (e.g. a signed URL or a same-origin path)
    */
   getDownloadUrl?: (fileIdentifier: string) => string | Promise<string>;

@@ -1,5 +1,5 @@
 import Form from '@dynamicforms/vue-forms';
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import DfFile from '@/df-file.vue';
@@ -86,6 +86,20 @@ describe('DfFile', () => {
     const wrapper = mountFile({ modelValue: 'doc.pdf' });
 
     expect(wrapper.find('.df-file-download-btn').exists()).toBe(false);
+  });
+
+  it('names the download after the last path segment of the file identifier', async () => {
+    comms.getDownloadUrl = vi.fn(async () => 'blob:mock-url');
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    const wrapper = mountFile({ modelValue: 'contracts/doc.pdf' });
+
+    await wrapper.find('.df-file-download-btn').trigger('click');
+    await flushPromises();
+
+    const link = click.mock.contexts[0] as HTMLAnchorElement;
+    expect(link.href).toBe('blob:mock-url');
+    expect(link.download).toBe('doc.pdf');
+    click.mockRestore();
   });
 
   it('downloads the existing file through comms.getDownloadUrl', async () => {

@@ -89,6 +89,8 @@ interface FileComms {
   /**
    * Called when the user asks to download the file currently held by the field. Optional - omit it if the
    * backend offers no way to retrieve an already-uploaded file, and the component renders no download button.
+   * From a same-origin or blob URL the browser saves the file under the last path segment of the identifier,
+   * unless the response names it in a Content-Disposition header.
    * @param fileIdentifier The identifier that was returned by upload
    * @return A URL the browser can fetch the file from directly (e.g. a signed URL or a same-origin path)
    */
