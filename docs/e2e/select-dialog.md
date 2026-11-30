@@ -1,6 +1,6 @@
 ---
 title: Select in a dialog
-description: A select inside a dialog, followed by another field, for the end-to-end keyboard test.
+description: Selects inside a dialog, the last one its last field, for the end-to-end keyboard test.
 sidebar: false
 ---
 
@@ -10,7 +10,8 @@ import SelectDialog from '../components/select-dialog.vue';
 
 # Select in a dialog
 
-A select inside a dialog, followed by another field. The end-to-end test `e2e/select-dialog.spec.ts` works it with the
-keyboard; the page is not linked from the navigation.
+A dialog with a Close button in its title, a select, another field and a select as its last field, over a field
+behind the dialog. The end-to-end test `e2e/select-dialog.spec.ts` works it with the keyboard; the page is not linked
+from the navigation.
 
 <SelectDialog />

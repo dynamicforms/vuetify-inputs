@@ -1,8 +1,11 @@
 import { type Locator, type Page } from '@playwright/test';
 
+import { menuEntered } from './test';
+
 // opens the menu of a Vuetify select and clicks the option whose whole text is `option`, ignoring case
 export async function chooseOption(page: Page, field: Locator, option: string) {
   await field.click();
+  await menuEntered(page);
   await page.locator('.v-overlay-container .v-list-item', { hasText: new RegExp(`^${option}$`, 'i') }).click();
 }
 

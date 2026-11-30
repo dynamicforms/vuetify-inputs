@@ -40,6 +40,7 @@
     @blur="onInputBlur"
     @mousedown.capture="onMouseDown($event)"
     @keydown.capture="onKeydownCapture($event)"
+    @compositionend.capture="onCompositionEnd"
     @input.capture="keptClosed = false"
   >
     <template #chip="{ internalItem: item, index }">
@@ -110,9 +111,12 @@
       <slot
         v-if="$slots.clear"
         name="clear"
-        v-bind="{ ...clearData, props: clearControlProps(clearData.props, vuetifyBindings.label) }"
+        v-bind="{
+          ...clearData,
+          props: { ...clearControlProps(clearData.props, vuetifyBindings.label), tabindex: clearTabindex },
+        }"
       />
-      <df-clear-button v-else :field="clearData.props" :label="vuetifyBindings.label" />
+      <df-clear-button v-else :field="clearData.props" :label="vuetifyBindings.label" :tabindex="clearTabindex" />
     </template>
     <template v-if="$slots['append-inner']" #append-inner="props">
       <slot name="append-inner" v-bind="props" />
@@ -450,22 +454,35 @@ const COMPOSITION_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowRight', 'ArrowLeft', 'En
 
 // Without allowNull, Backspace and Delete on the search input do not reach the autocomplete while they would remove
 // the last choice: the only chip of a multiple select, or a single select's choice while no text is typed. The key
-// still edits the typed text. Keys of an IME composition are left to the input.
+// still edits the typed text. Returns whether the key was kept from the autocomplete.
+function keepsLastChoice(event: KeyboardEvent): boolean {
+  if (allowNull.value || (event.key !== 'Backspace' && event.key !== 'Delete')) return false;
+  const target = event.target;
+  if (!(target instanceof HTMLInputElement) || target.type === 'hidden') return false;
+  if (chipCount() > 1 || (!multiple.value && target.value !== '')) return false;
+  event.stopPropagation();
+  return true;
+}
+
+// Set from the end of an IME composition until the next task.
+let compositionEnded = false;
+function onCompositionEnd() {
+  compositionEnded = true;
+  setTimeout(() => {
+    compositionEnded = false;
+  });
+}
+
+// Keys of an IME composition are left to the input.
 function onKeydownCapture(event: KeyboardEvent) {
-  if (event.isComposing) return;
-  if (event.keyCode === 229) {
-    // The autocomplete reads isComposing only: such a key, e.g. Safari's Enter that ends a composition, does not reach
-    // it.
+  if (keepsLastChoice(event) || event.isComposing) return;
+  if (event.keyCode === 229 && compositionEnded) {
+    // The autocomplete reads isComposing only: a key that ends a composition, e.g. Safari's Enter, does not reach it.
     if (COMPOSITION_KEYS.includes(event.key)) event.stopPropagation();
     return;
   }
   if (onMenuKey(event, false)) return;
   onClosedMenuKey(event);
-  if (allowNull.value || (event.key !== 'Backspace' && event.key !== 'Delete')) return;
-  const target = event.target;
-  if (!(target instanceof HTMLInputElement) || target.type === 'hidden') return;
-  if (chipCount() > 1 || (!multiple.value && target.value !== '')) return;
-  event.stopPropagation();
 }
 
 // a value set from outside the component: its choices are resolved and the select shows it
@@ -621,46 +638,24 @@ function closeMenu(state: SelectState) {
   state.menu = false;
 }
 
-const FOCUSABLE =
-  'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), ' +
-  'textarea:not([disabled]), [tabindex], [contenteditable="true"]';
+// Set from a Tab that closes the menu until the next task: the browser moves the focus after the field has re-rendered.
+const closingByTab = ref(false);
+// the clear button is out of the tab order while the menu is open, so that Tab moves past the field
+const clearTabindex = computed(() => (menuOpen.value || closingByTab.value ? -1 : undefined));
 
-// whether `el` takes the focus from the keyboard: in the tab order, enabled, not inert and visible
-function takesFocus(el: HTMLElement): boolean {
-  return (
-    el.tabIndex >= 0 &&
-    !el.matches(':disabled') &&
-    !el.closest('[inert]') &&
-    (typeof el.checkVisibility !== 'function' || el.checkVisibility({ visibilityProperty: true }))
-  );
-}
-
-/**
- * Focuses the next focusable element after the field in document order, past the field's own buttons and its menu.
- * A field inside an overlay (a dialog) looks for it in that overlay only. Without one, the focus leaves the input.
- */
-function focusAfterField() {
-  const root: Element | undefined = dfSelectRef.value?.$el;
-  if (!(root instanceof Element)) return;
-  const menu = document.querySelector(`[data-df-select-menu="${generatedId}"]`);
-  const scope: ParentNode = root.closest('.v-overlay__content') ?? document;
-  const candidates = Array.from(scope.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
-    (el) =>
-      !root.contains(el) &&
-      !menu?.contains(el) &&
-      root.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING &&
-      takesFocus(el),
-  );
-  for (const el of candidates) {
-    el.focus();
-    if (document.activeElement === el) return;
-  }
-  (document.activeElement as HTMLElement | null)?.blur();
+// closes the menu on Tab; the browser then moves the focus from the input
+function closeOnTab(state: SelectState) {
+  keptClosed.value = true;
+  closingByTab.value = true;
+  setTimeout(() => {
+    closingByTab.value = false;
+  });
+  state.menu = false;
 }
 
 /**
  * Tab, Shift+Tab, Enter and Escape while the menu is open, from the input or from an option. Tab picks the highlighted
- * option (a multiple select only adds it), closes the menu and moves the focus to the element after the field.
+ * option (a multiple select only adds it) and closes the menu; the browser moves the focus on from the input.
  * Shift+Tab closes the menu without a pick. Enter toggles the highlighted option of a multiple select, and picks it and
  * closes the menu of a single select. A key that confirms an option clears the typed text. After Tab, Shift+Tab, Enter
  * or Escape the menu stays closed until the user opens it. Returns whether the key was taken.
@@ -674,20 +669,29 @@ function onMenuKey(event: KeyboardEvent, fromMenu: boolean): boolean {
     return false;
   }
   if (event.key === 'Tab') {
-    event.stopPropagation();
     if (event.shiftKey) {
+      event.stopPropagation();
       closeMenu(state);
       return true;
     }
-    event.preventDefault();
     const item = highlightedItem(state, event.target);
     if (item) {
       if (!isChosen(item)) state.select(item, true);
       state.search = '';
     }
-    keptClosed.value = true;
-    state.menu = false;
-    focusAfterField();
+    if (!fromMenu) {
+      closeOnTab(state);
+      return true;
+    }
+    // From an option the Tab goes on from the input. Neither the menu nor the select sees it: the select would pick its
+    // first match of the typed text. The page does (a dialog's focus trap).
+    event.stopPropagation();
+    searchInput()?.focus();
+    closeOnTab(state);
+    const root: Element | undefined = dfSelectRef.value?.$el;
+    const relayed = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    root?.parentElement?.dispatchEvent(relayed);
+    if (relayed.defaultPrevented) event.preventDefault();
     return true;
   }
   if (event.key !== 'Enter' || event.shiftKey) return false;
@@ -735,7 +739,6 @@ const menuProps = {
     onKeydownCapture: (event: KeyboardEvent) => onMenuKey(event, true),
     onFocusin: onMenuFocusin,
     onFocusout: onMenuFocusout,
-    'data-df-select-menu': generatedId,
   },
   transition: { component: DfSelectMenuTransition },
 };

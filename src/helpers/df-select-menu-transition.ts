@@ -9,10 +9,23 @@ const menuAnimations = new WeakMap<Element, Animation>();
 // the current enter of a menu element; an enter or leave that follows replaces or removes it
 const enterTokens = new WeakMap<Element, object>();
 
+// a click on the menu while it animates in: neither the menu nor the page under it acts on it
+function swallowClick(event: Event) {
+  event.preventDefault();
+  event.stopPropagation();
+}
+
+function endEnter(el: Element) {
+  enterTokens.delete(el);
+  (el as HTMLElement).style.visibility = '';
+  el.removeEventListener('click', swallowClick, true);
+}
+
 /**
- * The menu's transition: the menu fades and grows in when it opens, and leaves at once when it closes. The menu takes
- * no pointer events until it has entered. Once the menu has left, Vuetify focuses the input of a field that holds the
- * focus: after a close transition, that would take the focus from an element the user reached in the meantime.
+ * The menu's transition: the menu is hidden for two frames, then fades and grows in; it leaves at once when it closes.
+ * A click on the menu while it fades in does nothing. Once the menu has left, Vuetify focuses the input of a field
+ * that holds the focus: after a close transition, that would take the focus from an element the user reached in the
+ * meantime.
  */
 export const DfSelectMenuTransition = defineComponent({
   name: 'DfSelectMenuTransition',
@@ -21,7 +34,7 @@ export const DfSelectMenuTransition = defineComponent({
   setup(_props, { slots }) {
     function onBeforeEnter(el: Element) {
       (el as HTMLElement).style.visibility = 'hidden';
-      (el as HTMLElement).style.pointerEvents = 'none';
+      el.addEventListener('click', swallowClick, true);
     }
     // shown after two frames, once the overlay has placed the menu
     async function onEnter(el: Element, done: () => void) {
@@ -30,8 +43,7 @@ export const DfSelectMenuTransition = defineComponent({
       const current = () => enterTokens.get(el) === token;
       const entered = () => {
         if (!current()) return;
-        enterTokens.delete(el);
-        (el as HTMLElement).style.pointerEvents = '';
+        endEnter(el);
         done();
       };
       await nextFrame();
@@ -51,9 +63,7 @@ export const DfSelectMenuTransition = defineComponent({
       animation.finished.then(entered, entered);
     }
     function onLeave(el: Element, done: () => void) {
-      enterTokens.delete(el);
-      (el as HTMLElement).style.visibility = '';
-      (el as HTMLElement).style.pointerEvents = '';
+      endEnter(el);
       menuAnimations.get(el)?.cancel();
       menuAnimations.delete(el);
       done();

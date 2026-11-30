@@ -483,6 +483,22 @@ describe('DfSelect', () => {
       wrapper.unmount();
     });
 
+    it('keeps the value of a single select without allowNull on a Backspace with keyCode 229', async () => {
+      const control = new Field<number | null>({ value: 2 });
+      const wrapper = mountAttached({ control, allowNull: false, choices: ALL_CHOICES });
+      await flushPromises();
+
+      // a virtual keyboard's Backspace outside a composition; keyCode cannot be set through the init dictionary
+      const event = new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'keyCode', { get: () => 229 });
+      wrapper.find(SEARCH_INPUT).element.dispatchEvent(event);
+      await flushPromises();
+
+      expect(control.value).toBe(2);
+      expect(chipTexts(wrapper)).toEqual(['Choice 2']);
+      wrapper.unmount();
+    });
+
     it('keeps the value of a single taggable select without allowNull', async () => {
       const control = new Field<string | null>({ value: 'a' });
       const wrapper = mountAttached({ control, allowNull: false, allowTags: true, choices: [] });
@@ -615,23 +631,23 @@ describe('DfSelect', () => {
       expect(document.activeElement).toBe(input(wrapper));
     }
 
-    // the menu is closed and the focus is on the element after the field
-    function expectClosedOnNext(wrapper: Wrapper) {
+    // the menu is closed and the focus is in the input, from where the browser's Tab moves it on
+    function expectClosedForTab(wrapper: Wrapper) {
       expect(input(wrapper).getAttribute('aria-expanded')).toBe('false');
-      expect(document.activeElement).toBe(next);
+      expect(document.activeElement).toBe(input(wrapper));
     }
 
     describe('single select', () => {
-      it('Tab on the first match of typed text picks it and moves the focus past the field', async () => {
+      it('Tab on the first match of typed text picks it and leaves the focus to the browser', async () => {
         const control = new Field<number | null>({ value: 1 });
         const wrapper = mountField({ control, choices: ALL_CHOICES });
         await flushPromises();
 
         await type(wrapper, 'Choice 3');
-        expect(await press(input(wrapper), 'Tab')).toBe(true);
+        expect(await press(input(wrapper), 'Tab')).toBe(false);
 
         expect(control.value).toBe(3);
-        expectClosedOnNext(wrapper);
+        expectClosedForTab(wrapper);
         wrapper.unmount();
       });
 
@@ -644,7 +660,7 @@ describe('DfSelect', () => {
         await press(focusOption('Choice 2'), key);
 
         expect(control.value).toBe(2);
-        if (key === 'Tab') expectClosedOnNext(wrapper);
+        if (key === 'Tab') expectClosedForTab(wrapper);
         else expectClosedInInput(wrapper);
         wrapper.unmount();
       });
@@ -666,19 +682,19 @@ describe('DfSelect', () => {
         wrapper.unmount();
       });
 
-      it('Tab without a highlighted option keeps the value and moves the focus past the field', async () => {
+      it('Tab without a highlighted option keeps the value and leaves the focus to the browser', async () => {
         const control = new Field<number | null>({ value: 3 });
         const writes = recordWrites(control);
         const wrapper = mountField({ control, choices: ALL_CHOICES });
         await flushPromises();
 
         await openMenu(wrapper);
-        expect(await press(input(wrapper), 'Tab')).toBe(true);
-        expectClosedOnNext(wrapper);
+        expect(await press(input(wrapper), 'Tab')).toBe(false);
+        expectClosedForTab(wrapper);
 
         await type(wrapper, 'nothing like it');
-        expect(await press(input(wrapper), 'Tab')).toBe(true);
-        expectClosedOnNext(wrapper);
+        expect(await press(input(wrapper), 'Tab')).toBe(false);
+        expectClosedForTab(wrapper);
 
         expect(control.value).toBe(3);
         expect(writes).toEqual([]);
@@ -716,10 +732,10 @@ describe('DfSelect', () => {
         await flushPromises();
 
         await type(wrapper, 'Choice 2');
-        expect(await press(input(wrapper), 'Tab')).toBe(true);
+        expect(await press(input(wrapper), 'Tab')).toBe(false);
 
         expect(control.value).toBe(2);
-        expectClosedOnNext(wrapper);
+        expectClosedForTab(wrapper);
         wrapper.unmount();
       });
 
@@ -732,10 +748,10 @@ describe('DfSelect', () => {
         await flushPromises();
 
         await type(wrapper, 'Choice 3');
-        expect(await press(input(wrapper), 'Tab')).toBe(true);
+        expect(await press(input(wrapper), 'Tab')).toBe(false);
 
         expect(control.value).toBe(3);
-        expectClosedOnNext(wrapper);
+        expectClosedForTab(wrapper);
         wrapper.unmount();
       });
       it.each(['Tab', 'Enter'])('%s on the chosen first match clears the typed text', async (key) => {
@@ -748,7 +764,7 @@ describe('DfSelect', () => {
 
         expect(control.value).toBe(2);
         expect(input(wrapper).value).toBe('');
-        if (key === 'Tab') expectClosedOnNext(wrapper);
+        if (key === 'Tab') expectClosedForTab(wrapper);
         else expectClosedInInput(wrapper);
         wrapper.unmount();
       });
@@ -833,7 +849,7 @@ describe('DfSelect', () => {
 
           await type(wrapper, 'Choice');
           await press(input(wrapper), key);
-          if (key === 'Tab') expectClosedOnNext(wrapper);
+          if (key === 'Tab') expectClosedForTab(wrapper);
           else expectClosedInInput(wrapper);
 
           await release();
@@ -961,14 +977,14 @@ describe('DfSelect', () => {
         await flushPromises();
 
         await type(wrapper, 'Choice 2');
-        expect(await press(input(wrapper), 'Tab')).toBe(true);
+        expect(await press(input(wrapper), 'Tab')).toBe(false);
         expect(control.value).toEqual([1, 2]);
-        expectClosedOnNext(wrapper);
+        expectClosedForTab(wrapper);
 
         await type(wrapper, 'Choice 2');
         await press(input(wrapper), 'Tab');
         expect(control.value).toEqual([1, 2]);
-        expectClosedOnNext(wrapper);
+        expectClosedForTab(wrapper);
         wrapper.unmount();
       });
 
@@ -979,40 +995,40 @@ describe('DfSelect', () => {
         await flushPromises();
 
         await type(wrapper, 'Choice 2');
-        expect(await press(input(wrapper), 'Tab')).toBe(true);
+        expect(await press(input(wrapper), 'Tab')).toBe(false);
         await flushPromises();
 
         expect(control.value).toEqual([2]);
         expect(writes).toEqual([]);
-        expectClosedOnNext(wrapper);
+        expectClosedForTab(wrapper);
         wrapper.unmount();
       });
 
-      it('Tab adds a focused option and moves the focus past the field', async () => {
+      it('Tab adds a focused option and leaves the focus to the browser', async () => {
         const control = new Field<number[] | null>({ value: [1] });
         const wrapper = mountField({ control, multiple: true, choices: ALL_CHOICES });
         await flushPromises();
 
         await openMenu(wrapper);
-        expect(await press(focusOption('Choice 4'), 'Tab')).toBe(true);
+        expect(await press(focusOption('Choice 4'), 'Tab')).toBe(false);
 
         expect(control.value).toEqual([1, 4]);
-        expectClosedOnNext(wrapper);
+        expectClosedForTab(wrapper);
         wrapper.unmount();
       });
 
-      it('Tab without a highlighted option closes the menu and moves the focus past the field', async () => {
+      it('Tab without a highlighted option closes the menu and leaves the focus to the browser', async () => {
         const control = new Field<number[] | null>({ value: [3] });
         const writes = recordWrites(control);
         const wrapper = mountField({ control, multiple: true, choices: ALL_CHOICES });
         await flushPromises();
 
         await openMenu(wrapper);
-        expect(await press(input(wrapper), 'Tab')).toBe(true);
+        expect(await press(input(wrapper), 'Tab')).toBe(false);
 
         expect(control.value).toEqual([3]);
         expect(writes).toEqual([]);
-        expectClosedOnNext(wrapper);
+        expectClosedForTab(wrapper);
         wrapper.unmount();
       });
 
@@ -1022,10 +1038,10 @@ describe('DfSelect', () => {
         await flushPromises();
 
         await type(wrapper, 'Choice 3');
-        expect(await press(input(wrapper), 'Tab')).toBe(true);
+        expect(await press(input(wrapper), 'Tab')).toBe(false);
 
         expect(control.value).toEqual([3]);
-        expectClosedOnNext(wrapper);
+        expectClosedForTab(wrapper);
         wrapper.unmount();
       });
     });
@@ -1051,10 +1067,37 @@ describe('DfSelect', () => {
         await type(wrapper, 'Choice 3');
         const target = input(wrapper);
         for (const key of ['Tab', 'Enter']) {
+          // a key with keyCode 229 ends the composition right after compositionend, as Safari's Enter does
+          if (kind === 'keyCode') target.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
           expect(await pressComposing(target, key, kind)).toBe(false);
           expect(control.value).toBe(1);
           expect(input(wrapper).getAttribute('aria-expanded')).toBe('true');
         }
+        wrapper.unmount();
+      });
+
+      it('takes Enter with keyCode 229 outside a composition, e.g. from a virtual keyboard', async () => {
+        const control = new Field<number | null>({ value: 1 });
+        const wrapper = mountField({ control, choices: ALL_CHOICES });
+        await flushPromises();
+
+        await type(wrapper, 'Choice 3');
+        expect(await pressComposing(input(wrapper), 'Enter', 'keyCode')).toBe(true);
+        expect(control.value).toBe(3);
+        expectClosedInInput(wrapper);
+        wrapper.unmount();
+      });
+
+      it('takes Enter with keyCode 229 once the task of the composition end has passed', async () => {
+        const control = new Field<number | null>({ value: 1 });
+        const wrapper = mountField({ control, choices: ALL_CHOICES });
+        await flushPromises();
+
+        await type(wrapper, 'Choice 3');
+        input(wrapper).dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+        await new Promise((resolve) => setTimeout(resolve));
+        expect(await pressComposing(input(wrapper), 'Enter', 'keyCode')).toBe(true);
+        expect(control.value).toBe(3);
         wrapper.unmount();
       });
     });
@@ -1078,152 +1121,55 @@ describe('DfSelect', () => {
       });
     });
 
-    describe('the element Tab moves the focus to', () => {
-      // presses Tab on the first match of typed text
-      async function tabFromTyped(wrapper: Wrapper) {
+    describe('Tab', () => {
+      it('is left to the browser and the page, from the input and from an option', async () => {
+        const control = new Field<number | null>({ value: 1 });
+        const wrapper = mountField({ control, choices: ALL_CHOICES });
+        await flushPromises();
+        const seen: EventTarget[] = [];
+        // a dialog's focus trap: it moves the focus from the active element on the dialog's last element
+        const trap = (event: KeyboardEvent) => {
+          if (event.key !== 'Tab') return;
+          seen.push(document.activeElement!);
+          event.preventDefault();
+        };
+        document.addEventListener('keydown', trap);
+
         await type(wrapper, 'Choice 3');
         expect(await press(input(wrapper), 'Tab')).toBe(true);
-      }
-
-      // an element between the field and `next` that does not take the focus from the keyboard
-      const blockers: [string, () => { el: HTMLElement; target: HTMLElement }][] = [
-        [
-          'out of the tab order',
-          () => {
-            const el = document.createElement('button');
-            el.tabIndex = -1;
-            return { el, target: el };
-          },
-        ],
-        [
-          'disabled',
-          () => {
-            const el = document.createElement('button');
-            el.disabled = true;
-            el.setAttribute('tabindex', '0');
-            return { el, target: el };
-          },
-        ],
-        [
-          'inert',
-          () => {
-            const el = document.createElement('div');
-            el.setAttribute('inert', '');
-            const target = document.createElement('button');
-            el.append(target);
-            return { el, target };
-          },
-        ],
-        [
-          'hidden',
-          () => {
-            const el = document.createElement('button');
-            el.checkVisibility = (options?: CheckVisibilityOptions) => !options?.visibilityProperty;
-            return { el, target: el };
-          },
-        ],
-      ];
-
-      it.each(blockers)('skips an element that is %s', async (_name, create) => {
-        const { el, target } = create();
-        next.before(el);
-        const focus = vi.spyOn(target, 'focus');
-        const control = new Field<number | null>({ value: 1 });
-        const wrapper = mountField({ control, choices: ALL_CHOICES });
-        await flushPromises();
-
-        await tabFromTyped(wrapper);
-
         expect(control.value).toBe(3);
-        expect(focus).not.toHaveBeenCalled();
-        expectClosedOnNext(wrapper);
-        wrapper.unmount();
-        el.remove();
-      });
-
-      it('goes on to the following element when one does not take the focus', async () => {
-        const refusing = document.createElement('button');
-        refusing.focus = () => {};
-        next.before(refusing);
-        const control = new Field<number | null>({ value: 1 });
-        const wrapper = mountField({ control, choices: ALL_CHOICES });
-        await flushPromises();
-
-        await tabFromTyped(wrapper);
-
-        expectClosedOnNext(wrapper);
-        wrapper.unmount();
-        refusing.remove();
-      });
-
-      it('leaves the input for the page when the field is the last focusable element, past its own menu', async () => {
-        next.remove();
-        const control = new Field<number | null>({ value: 1 });
-        const choices: SelectChoice[] = [{ id: 1, text: new MdString('[Choice 1](https://example.com/1)') }];
-        const wrapper = mountField({ control, choices });
-        await flushPromises();
+        expectClosedForTab(wrapper);
 
         await openMenu(wrapper);
-        // the menu follows the field in document order, as it does in a page
-        document.body.append(document.querySelector('.v-overlay-container')!);
-        const link = document.querySelector<HTMLElement>('.v-overlay-container a[href]');
-        expect(link).not.toBeNull();
-        const focus = vi.spyOn(link!, 'focus');
-        expect(await press(input(wrapper), 'Tab')).toBe(true);
+        expect(await press(focusOption('Choice 2'), 'Tab')).toBe(true);
+        expect(control.value).toBe(2);
+        expectClosedForTab(wrapper);
 
-        expect(focus).not.toHaveBeenCalled();
-        expect(input(wrapper).getAttribute('aria-expanded')).toBe('false');
-        expect(document.activeElement).toBe(document.body);
+        expect(seen).toEqual([input(wrapper), input(wrapper)]);
+        document.removeEventListener('keydown', trap);
         wrapper.unmount();
       });
 
-      describe('in a dialog', () => {
-        let dialog: HTMLElement;
-        let inDialog: HTMLButtonElement;
-        let afterDialog: HTMLButtonElement;
-        beforeEach(() => {
-          // the content of a VDialog, teleported into the overlay container after the page
-          dialog = document.createElement('div');
-          dialog.className = 'v-overlay-container';
-          const content = document.createElement('div');
-          content.className = 'v-overlay__content';
-          inDialog = document.createElement('button');
-          inDialog.textContent = 'In the dialog';
-          content.append(host, inDialog);
-          dialog.append(content);
-          afterDialog = document.createElement('button');
-          afterDialog.textContent = 'After the dialog';
-          document.body.append(dialog, afterDialog);
-        });
-        afterEach(() => {
-          dialog.remove();
-          afterDialog.remove();
-        });
+      it('finds the clear button out of the tab order until the menu has closed', async () => {
+        const control = new Field<number | null>({ value: 1 });
+        const wrapper = mountField({ control, choices: ALL_CHOICES });
+        await flushPromises();
+        const clear = () => wrapper.find('.df-clear-button').element as HTMLButtonElement;
+        expect(clear().tabIndex).toBe(0);
 
-        it('moves the focus to the next element in the dialog', async () => {
-          const control = new Field<number | null>({ value: 1 });
-          const wrapper = mountField({ control, choices: ALL_CHOICES });
-          await flushPromises();
+        await type(wrapper, 'Choice 3');
+        expect(clear().tabIndex).toBe(-1);
+        // the browser moves the focus after the re-render that follows the key
+        const event = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+        input(wrapper).dispatchEvent(event);
+        await nextTick();
+        expect(input(wrapper).getAttribute('aria-expanded')).toBe('false');
+        expect(clear().tabIndex).toBe(-1);
 
-          await tabFromTyped(wrapper);
-
-          expect(control.value).toBe(3);
-          expect(document.activeElement).toBe(inDialog);
-          wrapper.unmount();
-        });
-
-        it('leaves the input and does not focus an element outside the dialog after the last one', async () => {
-          inDialog.remove();
-          const control = new Field<number | null>({ value: 1 });
-          const wrapper = mountField({ control, choices: ALL_CHOICES });
-          await flushPromises();
-
-          await tabFromTyped(wrapper);
-
-          expect(control.value).toBe(3);
-          expect(document.activeElement).toBe(document.body);
-          wrapper.unmount();
-        });
+        await new Promise((resolve) => setTimeout(resolve));
+        await nextTick();
+        expect(clear().tabIndex).toBe(0);
+        wrapper.unmount();
       });
     });
   });

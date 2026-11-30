@@ -33,7 +33,8 @@ minimum query length:
   to the close button of the next chip, or to the input when no closable chip remains
 - A `null` selection under `allowNull`, and an empty array for a multiple select
 - The clear button (under `allowNull`, while the select holds a value and accepts input) is a native button in the tab
-  order, named `Clear <label>`; a click, Enter or Space clears the value and focus moves to the input
+  order while the menu is closed, named `Clear <label>`; a click, Enter or Space clears the value and focus moves to
+  the input
 - The input is described (`aria-describedby`) by the chips' text, so the chosen value is read on focus
 - Search with filtering
 - A text in the menu when there are no choices to show, and a minimum length of the search text before choices are
@@ -46,26 +47,26 @@ While the menu is open, the highlighted option is the option focused with ArrowD
 typed into the input, the first option that matches it. The highlighted option is outlined in the theme's primary
 colour with the focus overlay; a chosen option shows the activated overlay without an outline. While the input has
 the focus, its `aria-activedescendant` names the highlighted option, as long as the menu renders it: the menu renders
-only the options in view. The menu opens with a fade and a grow and takes no clicks until it has opened; it closes
-without a transition.
+only the options in view. The menu opens with a fade and a grow; while it fades in, a click on it does nothing and
+does not reach the page under it. It closes without a transition.
 
 | Key | Single select | Multiple select |
 | --- | --- | --- |
-| Tab on a highlighted option | Picks it, closes the menu; the focus moves to the element after the field | Adds it when it is not chosen (never removes it), closes the menu; the focus moves to the element after the field |
-| Tab without a highlighted option | Closes the menu; the value is unchanged and the focus moves to the element after the field | Same as single |
+| Tab on a highlighted option | Picks it, closes the menu; the focus moves to the next element, past the clear button | Adds it when it is not chosen (never removes it), closes the menu; the focus moves to the next element, past the clear button |
+| Tab without a highlighted option | Closes the menu; the value is unchanged and the focus moves to the next element, past the clear button | Same as single |
 | Enter on a highlighted option | Picks it, closes the menu; the focus stays in the input | Toggles it: adds it, or removes it when it is chosen (without `allowNull`, the last choice stays); the menu stays open, and an option focused with the arrow keys keeps the focus |
 | Shift+Tab | Closes the menu; the value is unchanged and the focus moves back | Same as single |
 | Escape | Closes the menu; the focus stays in the input | Same as single |
 
-The element after the field is the next focusable element in document order outside the field and its menu. Tab with
-the menu open skips the field's clear button and chip close buttons, and elements that are disabled, inert, hidden or
-out of the tab order (a negative `tabindex`). A field inside a dialog or another overlay moves the focus to the next
-element in that overlay. When the field is the last focusable element of the page or of its overlay, the focus leaves
-the input for the page body.
+Tab with the menu open moves the focus as the browser does from the input: the clear button is out of the tab order
+while the menu is open, and the chip close buttons precede the input. Tab from an option moves the focus from the
+input in the same way. Inside a dialog, Vuetify keeps the focus in the dialog: Tab on its last field moves the focus to
+its first element.
 
 A key that confirms an option clears the typed text. A menu closed with one of these keys stays closed when choices
 loaded by `fetchChoices` arrive; typing, a click, ArrowDown, ArrowUp or Enter opens it. Keys of an IME composition
-(`isComposing`, or keyCode 229) are left to the input.
+(`isComposing`, or keyCode 229 right after the composition ends) are left to the input; a key with keyCode 229
+outside a composition, such as one from a virtual keyboard, acts as it does without it.
 
 With the menu closed, Tab and Shift+Tab move the focus to the next or previous element (the clear button, a chip's close
 button, the next field); focusing the input does not open the menu. ArrowDown and ArrowUp open it. The same keys apply
@@ -191,8 +192,8 @@ Two slots are forwarded to the underlying `v-autocomplete` / `v-combobox`, with 
 `clear` replaces the clear button. It is rendered where the button is: under `allowNull`, while the select accepts
 input, and shown while it holds a value. It takes Vuetify's `clear` slot props, with `props` holding the attributes of
 a clear button in the tab order: `aria-label` (`Clear <label>`, translatable key `ClearField`), `onClick`, `onKeydown`
-(Enter and Space clear, and the select does not see the key) and `onFocus` / `onBlur`. Clearing moves focus to the
-input.
+(Enter and Space clear, and the select does not see the key), `onFocus` / `onBlur`, and `tabindex`: `-1` while the
+menu is open, so that Tab with the menu open passes the control. Clearing moves focus to the input.
 
 ```vue
 <df-select v-model="stop" :choices="stops" label="Stop">

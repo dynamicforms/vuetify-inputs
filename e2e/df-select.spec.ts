@@ -1,4 +1,4 @@
-import { expect, type Page, test } from './test';
+import { expect, type Page, test, menuEntered } from './test';
 
 const basicSelect = (page: Page) => page.locator('.demo-container').first().locator('.v-input').first();
 
@@ -7,6 +7,7 @@ async function pickFruits(page: Page) {
   await expect(basicSelect(page)).toHaveClass(/v-autocomplete/);
   await basicSelect(page).locator('.v-field').click();
   for (const fruit of ['Apple', 'Banana', 'Durian', 'Elderflower']) {
+    await menuEntered(page);
     await page.locator('.v-overlay-container .v-list-item', { hasText: fruit }).first().click();
   }
   await page.keyboard.press('Escape');

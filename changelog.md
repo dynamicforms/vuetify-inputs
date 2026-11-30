@@ -39,14 +39,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `DfSelect`: keys while the menu is open. The highlighted option is the option focused with the arrow keys or, while
   text is typed, the first match; it is outlined in the theme's primary colour, apart from the chosen options. While the
   input has the focus and the menu renders the highlighted option, the input's `aria-activedescendant` names it. Tab
-  picks the highlighted option (a multiple select adds it and never removes it), closes the menu and moves the focus to
-  the next focusable element in document order outside the field, past its clear button and chip close buttons; inside
-  a dialog, to the next element in the dialog; after the last focusable element, to the page body. Without a
-  highlighted option, Tab picks nothing. Enter picks the highlighted option and closes the menu of a single select; in a
+  picks the highlighted option (a multiple select adds it and never removes it) and closes the menu; the browser moves
+  the focus from the input, past the clear button, which is out of the tab order while the menu is open. Inside a
+  dialog, Tab on the last field moves the focus to the dialog's first element. Without a highlighted option, Tab picks
+  nothing. Enter picks the highlighted option and closes the menu of a single select; in a
   multiple select it toggles the option and the menu stays open. A key that confirms an option clears the typed text.
   Shift+Tab closes the menu without a pick and moves the focus back. After Tab, Shift+Tab, Enter or Escape closes the
   menu, choices that arrive later do not open it again; typing, a click, ArrowDown, ArrowUp or Enter does. Keys of an
-  IME composition (`isComposing`, or keyCode 229) are left to the input.
+  IME composition (`isComposing`, or keyCode 229 right after the composition ends) are left to the input.
 - `DfFile`: the field is highlighted only while files are dragged over it, and the highlight clears when the drag
   leaves the field. A disabled or read-only field shows no highlight and takes no dropped file.
 - `DfRtfEditor`: the editor sets the spacing of its content: headings, paragraphs, lists, block quotes, code blocks,
@@ -84,13 +84,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   replaces the bound one, and typing the shown date or time again after text that is not read removes that text's
   error.
 - `DfFile`: the download button shows no native button border or background, and shows a focus outline.
-- `DfSelect` without `allowNull`: Backspace and Delete in the search input do not empty the selection. A single select
-  keeps its choice; a multiple select removes chips down to the last one, which stays. Backspace and Delete still edit
-  the typed text.
+- `DfSelect` without `allowNull`: Backspace and Delete in the search input do not empty the selection, also with
+  keyCode 229 (a virtual keyboard or an IME). A single select keeps its choice; a multiple select removes chips down
+  to the last one, which stays. Backspace and Delete still edit the typed text.
 - `DfSelect` with `multiple` and without `allowNull`: a click, Enter or Space on the menu option of the last chosen
   choice keeps the choice; the value and the chip stay.
-- `DfSelect`: the menu closes without a transition, and opens with a fade and a grow; it takes no clicks until it has
-  opened. The clear button or a chip's
+- `DfSelect`: the menu closes without a transition, and opens with a fade and a grow; while it fades in, a click on it
+  does nothing and does not reach the page under it. The clear button or a chip's
   close button that Shift+Tab reaches right after the menu closes keeps the focus; it moved back to the input once the
   close transition ended.
 

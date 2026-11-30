@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, test } from './test';
+import { expect, type Locator, type Page, test, menuEntered } from './test';
 
 // Scenarios of a user working on the df-date-time fields of the docs page: picking, typing, editing and clearing, each
 // checked again after the focus leaves the field (Tab, Shift+Tab, a click elsewhere) and after it returns.
@@ -60,6 +60,7 @@ async function expectSettled(page: Page, title: string, text: string[], value: s
 async function chooseZone(page: Page, title: string, zone: string) {
   // until it renders in the browser, the select is a read-only text field
   await card(page, title).locator('.v-autocomplete .v-field').first().click();
+  await menuEntered(page);
   await page.locator('.v-overlay-container .v-list-item', { hasText: zone }).first().click();
   await clickOutside(page);
 }

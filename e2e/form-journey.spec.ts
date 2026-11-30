@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, test } from './test';
+import { expect, type Locator, type Page, test, menuEntered } from './test';
 
 import { openFileChooser } from './helpers';
 
@@ -190,6 +190,7 @@ test('a user fills in, corrects and submits a form with every component', async 
   // country: typed to filter, picked with a click, left with Tab past its clear button
   await expect(textInput(page, 'Country')).toBeFocused();
   await page.keyboard.type('Slo');
+  await menuEntered(page);
   await menu(page).getByRole('option', { name: 'Slovenia' }).click();
   await tabThrough(page, [clearButton(page, 'Country'), textInput(page, 'Languages')]);
   await expect(chips(page, 'Country')).toHaveText(['Slovenia']);
@@ -202,6 +203,7 @@ test('a user fills in, corrects and submits a form with every component', async 
   await expect(menu(page).getByRole('option', { name: 'English' })).toBeVisible();
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
+  await menuEntered(page);
   await menu(page).getByRole('option', { name: 'German' }).click();
   await page.keyboard.press('Escape');
   await expect(menu(page)).toHaveCount(0);
@@ -212,6 +214,7 @@ test('a user fills in, corrects and submits a form with every component', async 
   // track: choices fetched from the server as the user types
   await tabThrough(page, [clearButton(page, 'Languages'), textInput(page, 'Track')]);
   await page.keyboard.type('Dat');
+  await menuEntered(page);
   await menu(page).getByRole('option', { name: 'Data' }).click();
   await expect(chips(page, 'Track')).toHaveText(['Data']);
   expected.track = 'data';
@@ -221,6 +224,7 @@ test('a user fills in, corrects and submits a form with every component', async 
   await tabThrough(page, [clearButton(page, 'Track'), textInput(page, 'Ticket')]);
   await expect(chips(page, 'Ticket')).toHaveText(['Standard']);
   await field(page, 'Ticket').locator('.v-field').click();
+  await menuEntered(page);
   await menu(page).getByRole('option', { name: 'Student' }).click();
   await expect(chips(page, 'Ticket')).toHaveText(['Student']);
   await expect(textInput(page, 'Ticket')).toBeFocused();
@@ -234,8 +238,10 @@ test('a user fills in, corrects and submits a form with every component', async 
   // stays; a typed topic is added as a tag with Enter
   await tabThrough(page, [textInput(page, 'Topics')]);
   await page.keyboard.type('Vu');
+  await menuEntered(page);
   await menu(page).getByRole('option', { name: 'Vue' }).click();
   await page.keyboard.type('Test');
+  await menuEntered(page);
   await menu(page).getByRole('option', { name: 'Testing' }).click();
   await expect(chips(page, 'Topics')).toHaveText(['Vue', 'Testing']);
   await page.keyboard.press('Backspace');
@@ -381,6 +387,7 @@ test('a user fills in, corrects and submits a form with every component', async 
   await clickOutside(page);
   await field(page, 'Country').locator('.v-field').click();
   await page.keyboard.type('Cro');
+  await menuEntered(page);
   await menu(page).getByRole('option', { name: 'Croatia' }).click();
   await clickOutside(page);
   await expect(chips(page, 'Country')).toHaveText(['Croatia']);
@@ -391,6 +398,7 @@ test('a user fills in, corrects and submits a form with every component', async 
   await german.click();
   await expect(german).toHaveAttribute('aria-selected', 'false');
   await expect(chips(page, 'Languages')).toHaveText(['English']);
+  await menuEntered(page);
   await menu(page).getByRole('option', { name: 'Slovenian' }).click();
   await clickOutside(page);
   await expect(chips(page, 'Languages')).toHaveText(['English', 'Slovenian']);

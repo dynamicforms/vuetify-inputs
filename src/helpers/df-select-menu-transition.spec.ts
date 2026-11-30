@@ -7,13 +7,17 @@ import { DfSelectMenuTransition } from './df-select-menu-transition';
 describe('DfSelectMenuTransition', () => {
   let frames: FrameRequestCallback[];
   let animate: ReturnType<typeof vi.fn>;
+  let finish: () => void;
   const original = Element.prototype.animate;
 
   beforeEach(() => {
     frames = [];
     vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback));
     animate = vi.fn(function animateStub(this: Element) {
-      return { finished: new Promise(() => {}), cancel: () => {} } as unknown as Animation;
+      const finished = new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      return { finished, cancel: () => {} } as unknown as Animation;
     });
     Element.prototype.animate = animate as unknown as typeof Element.prototype.animate;
   });
@@ -35,9 +39,14 @@ describe('DfSelectMenuTransition', () => {
     const wrapper = mount(
       defineComponent({
         setup: () => () =>
-          h(DfSelectMenuTransition, null, {
-            default: () => withDirectives(h('div', { class: 'menu' }, 'Menu'), [[vShow, shown.value]]),
-          }),
+          h('div', { class: 'page' }, [
+            h(DfSelectMenuTransition, null, {
+              default: () =>
+                withDirectives(h('div', { class: 'menu' }, [h('button', { class: 'option' }, 'Option')]), [
+                  [vShow, shown.value],
+                ]),
+            }),
+          ]),
       }),
       // the test utils replace Transition with a stub by default
       { global: { stubs: { transition: false } } },
@@ -45,17 +54,45 @@ describe('DfSelectMenuTransition', () => {
     return { shown, wrapper, el: () => wrapper.find('.menu').element as HTMLElement };
   }
 
-  it('shows the menu after two frames, animates it and keeps pointer events off until it has entered', async () => {
+  // clicks the menu's option; returns whether the option and the page under the menu saw the click
+  function clickOption(wrapper: ReturnType<typeof mountMenu>['wrapper']) {
+    const seen = { option: false, page: false, prevented: false };
+    const option = wrapper.find('.option').element as HTMLElement;
+    const page = wrapper.find('.page').element as HTMLElement;
+    const onOption = () => (seen.option = true);
+    const onPage = () => (seen.page = true);
+    option.addEventListener('click', onOption);
+    page.addEventListener('click', onPage);
+    const event = new MouseEvent('click', { bubbles: true, cancelable: true });
+    option.dispatchEvent(event);
+    seen.prevented = event.defaultPrevented;
+    option.removeEventListener('click', onOption);
+    page.removeEventListener('click', onPage);
+    return seen;
+  }
+
+  it('shows the menu after two frames and animates it', async () => {
     const { shown, el, wrapper } = mountMenu();
     shown.value = true;
     await nextTick();
     expect(el().style.visibility).toBe('hidden');
-    expect(el().style.pointerEvents).toBe('none');
 
     await runFrames();
     expect(el().style.visibility).toBe('');
-    expect(el().style.pointerEvents).toBe('none');
     expect(animate).toHaveBeenCalledTimes(1);
+    wrapper.unmount();
+  });
+
+  it('swallows a click on the menu while it animates in, and the page under it does not get it', async () => {
+    const { shown, wrapper } = mountMenu();
+    shown.value = true;
+    await nextTick();
+    await runFrames();
+    expect(clickOption(wrapper)).toEqual({ option: false, page: false, prevented: true });
+
+    finish();
+    await flushPromises();
+    expect(clickOption(wrapper)).toEqual({ option: true, page: true, prevented: false });
     wrapper.unmount();
   });
 
@@ -66,7 +103,8 @@ describe('DfSelectMenuTransition', () => {
     frames.splice(0).forEach((callback) => callback(0));
     shown.value = false;
     await nextTick();
-    expect(el().style.pointerEvents).toBe('');
+    expect(el().style.visibility).toBe('');
+    expect(clickOption(wrapper)).toEqual({ option: true, page: true, prevented: false });
     shown.value = true;
     await nextTick();
 

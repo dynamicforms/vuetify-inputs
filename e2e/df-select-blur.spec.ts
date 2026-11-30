@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, test } from './test';
+import { expect, type Locator, type Page, test, menuEntered } from './test';
 
 import { demo as ajaxDemo, FETCH } from './df-select-ajax-demo';
 
@@ -15,6 +15,7 @@ const hiddenValues = (select: Locator) =>
 async function pick(page: Page, select: Locator, option: string | RegExp) {
   await expect(select).toHaveClass(/v-autocomplete|v-combobox/);
   await select.locator('.v-field').click();
+  await menuEntered(page);
   await menu(page).getByRole('option', { name: option, exact: true }).click(FETCH);
 }
 
@@ -56,6 +57,7 @@ test('df-select: a single select with null keeps the picked country', async ({ p
   await expect(country).toHaveClass(/v-autocomplete/);
   await country.locator('.v-field').click();
   await page.keyboard.type('Austr');
+  await menuEntered(page);
   await menu(page).getByRole('option', { name: 'Austria' }).click();
   await clickOutside(page);
 

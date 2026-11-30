@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, test } from "./test";
+import { expect, type Locator, menuEntered, type Page, test } from "./test";
 
 import {
   demo as ajaxDemo,
@@ -117,7 +117,9 @@ test.describe("multiple select with static choices", () => {
     await expect(chips(select)).toHaveText(["Cherry"]);
 
     await select.locator(".v-field").click();
+    await menuEntered(page);
     await option(page, "Apple").click();
+    await menuEntered(page);
     await option(page, "Banana").click();
     await expect(chips(select)).toHaveText(["Apple", "Banana", "Cherry"]);
     await clickElsewhere(basicDemo(page));
@@ -138,6 +140,7 @@ test.describe("multiple select with static choices", () => {
       "aria-selected",
       "false",
     );
+    await menuEntered(page);
     await option(page, "Cherry").click();
     await expect(chips(select)).toHaveText(["Apple", "Banana"]);
 
@@ -244,7 +247,9 @@ test.describe("multiple select with static choices", () => {
     const input = textInput(select);
 
     await select.locator(".v-field").click();
+    await menuEntered(page);
     await option(page, "Apple").click();
+    await menuEntered(page);
     await option(page, "Durian").click();
     await page.keyboard.press("Escape");
     await expect(chips(select)).toHaveText(["Apple", "Cherry", "Durian"]);
@@ -270,6 +275,7 @@ test.describe("multiple select with static choices", () => {
     const select = fruitSelect(page);
 
     await select.locator(".v-field").click();
+    await menuEntered(page);
     await option(page, "Apple").click();
     await clickElsewhere(basicDemo(page));
     await select.getByRole("button", { name: "Remove Apple" }).click();
@@ -286,6 +292,7 @@ test.describe("multiple select with static choices", () => {
     await clickElsewhere(basicDemo(page));
 
     await select.locator(".v-field").click();
+    await menuEntered(page);
     await option(page, "Banana").click();
     await clickElsewhere(basicDemo(page));
     await expect(chips(select)).toHaveText(["Banana"]);
@@ -303,6 +310,7 @@ test.describe("single select bound to a required field", () => {
 
     await select.locator(".v-field").click();
     await page.keyboard.type("Germ");
+    await menuEntered(page);
     await option(page, "Germany").click();
     await expect(chips(select)).toHaveText(["Germany"]);
     await expect.poll(() => countryValue(page)).toBe("de");
@@ -435,6 +443,7 @@ test.describe("single select bound to a required field", () => {
 
     await select.locator(".v-field").click();
     await page.keyboard.type("Croa");
+    await menuEntered(page);
     await option(page, "Croatia").click();
     await personDemo(page)
       .getByRole("button", { name: /Disable\s+First Name/ })
@@ -455,6 +464,7 @@ test.describe("select with fetchChoices", () => {
 
     await textInput(select).click();
     await page.keyboard.type("Py");
+    await menuEntered(page);
     await option(page, /Python\W+Dynamically typed/).click(FETCH);
     await expect(languageValue(page)).toHaveText(/Selected value:\s*py\s*$/);
     await clickElsewhere(ajaxDemo(page));
@@ -486,9 +496,11 @@ test.describe("select with fetchChoices", () => {
     await page.keyboard.type("J");
     await expect(menu(page).getByText(MIN_QUERY_TEXT)).toBeVisible(FETCH);
     await page.keyboard.type("ava");
+    await menuEntered(page);
     await option(page, /JavaScript\W+Dynamically typed/).click(FETCH);
     // the pick empties the search text, which is then shorter than the minimum: the user types the query again
     await page.keyboard.type("Ja");
+    await menuEntered(page);
     await option(page, /\bJava\W+Statically typed/).click(FETCH);
     await clickElsewhere(ajaxDemo(page));
     await expectLeft(select);
@@ -524,6 +536,7 @@ test.describe("select with fetchChoices", () => {
 
     await textInput(select).click();
     await page.keyboard.type("Pyth");
+    await menuEntered(page);
     await option(page, /Python\W+Dynamically typed/).click(FETCH);
     await page.keyboard.press("Tab");
     await expect(chips(select)).toContainText("Python");
@@ -569,6 +582,7 @@ test.describe("select with fetchChoices", () => {
 
     await textInput(select).click();
     await page.keyboard.type("Ru");
+    await menuEntered(page);
     await option(page, /Ruby\W+Dynamically typed/).click(FETCH);
     await page.keyboard.press("Escape");
     await expect(select.getByRole("button", { name: /^Remove/ })).toHaveCount(
@@ -635,6 +649,7 @@ test.describe("single select without allowNull", () => {
     const select = await rendered(typeSelect(page));
 
     await select.locator(".v-field").click();
+    await menuEntered(page);
     await option(page, "Email").click();
     await page.keyboard.press("Tab");
     await expectLeft(select);
@@ -999,33 +1014,67 @@ test.describe("keys while the menu is open", () => {
       const select = countrySelect(page);
       const input = textInput(select);
 
-      // every animation started on the menu, with the menu's pointer-events at its start
+      // every enter animation of the menu runs for a minute, until the test finishes it
       await page.evaluate(() => {
-        const started: string[] = [];
-        (window as unknown as { menuAnimations: string[] }).menuAnimations =
+        const started: Animation[] = [];
+        (window as unknown as { menuAnimations: Animation[] }).menuAnimations =
           started;
         const animate = Element.prototype.animate;
-        Element.prototype.animate = function (this: Element, ...args) {
-          if (this.classList.contains("v-autocomplete__content")) {
-            started.push((this as HTMLElement).style.pointerEvents);
+        Element.prototype.animate = function (this: Element, keyframes, options) {
+          if (!this.classList.contains("v-autocomplete__content")) {
+            return animate.call(this, keyframes, options);
           }
-          return animate.apply(this, args);
+          const animation = animate.call(this, keyframes, {
+            ...(options as KeyframeAnimationOptions),
+            duration: 60000,
+          });
+          started.push(animation);
+          return animation;
         };
       });
       const started = () =>
         page.evaluate(
-          () => (window as unknown as { menuAnimations: string[] }).menuAnimations,
+          () =>
+            (window as unknown as { menuAnimations: Animation[] }).menuAnimations
+              .length,
         );
 
       await input.click();
+      await expect.poll(started).toBe(1);
+      // a click on the menu while it fades in picks nothing, keeps the menu open and reaches nothing under it
+      await page.evaluate(() => {
+        const w = window as unknown as { pageClicks: number };
+        w.pageClicks = 0;
+        document.addEventListener("click", () => w.pageClicks++);
+      });
+      // the middle of the menu, where an option is; a click on the chosen option would also close the menu
+      const box = await menuOverlay(page).boundingBox();
+      const x = box!.x + box!.width / 2;
+      const y = box!.y + box!.height / 2;
+      const chosen = await chips(select).allTextContents();
+      await page.mouse.click(x, y);
+      await expect(menu(page)).toBeVisible();
+      await expect(chips(select)).toHaveText(chosen);
+      expect(
+        await page.evaluate(() => (window as unknown as { pageClicks: number }).pageClicks),
+      ).toBe(0);
+      await page.evaluate(() =>
+        (window as unknown as { menuAnimations: Animation[] }).menuAnimations.forEach(
+          (animation) => animation.finish(),
+        ),
+      );
+      const name = await page.evaluate(
+        ([px, py]) =>
+          document.elementFromPoint(px, py)?.closest('[role="option"]')?.textContent?.trim(),
+        [x, y],
+      );
+      expect(name).toBeTruthy();
+      await page.mouse.click(x, y);
+      await expect(menu(page)).toHaveCount(0);
+      await expect(chips(select)).toHaveText([name!]);
+
+      await input.click();
       await expect(menu(page).getByRole("option").first()).toBeVisible();
-      await expect.poll(started).toEqual(["none"]);
-      // the menu takes pointer events once it has entered
-      await expect
-        .poll(() =>
-          menuOverlay(page).evaluate((el) => (el as HTMLElement).style.pointerEvents),
-        )
-        .toBe("");
       await page.keyboard.press("Tab");
       await expectClosedPastField(page, select, afterCountry(page));
 
@@ -1243,6 +1292,7 @@ test.describe("keys while the menu is open", () => {
       const input = textInput(select);
 
       await select.locator(".v-field").click();
+      await menuEntered(page);
       await option(page, "Apple").click();
       await expect(chips(select)).toHaveText(["Apple", "Cherry"]);
       await select.getByRole("button", { name: "Remove Cherry" }).click();
