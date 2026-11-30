@@ -958,12 +958,38 @@ test.describe("keys while the menu is open", () => {
           /df-select-option--highlighted/,
         );
         expect(await outline(australia)).toBe(`solid ${primary}`);
-        await expect(input).toHaveAttribute(
-          "aria-activedescendant",
-          (await australia.getAttribute("id"))!,
-        );
+        // the option holds the focus, not the input
+        await expect(input).not.toHaveAttribute("aria-activedescendant");
       });
     }
+
+    test("aria-activedescendant names the highlighted option only while it is rendered in the menu", async ({
+      page,
+    }) => {
+      await openSelectPage(page);
+      const input = textInput(countrySelect(page));
+
+      await input.click();
+      await page.keyboard.type("a");
+      const first = menu(page).locator(".df-select-option--highlighted");
+      await expect(first).toHaveCount(1);
+      const id = (await first.getAttribute("id"))!;
+      await expect(input).toHaveAttribute("aria-activedescendant", id);
+
+      // the virtual scroll unmounts the options scrolled out of view
+      const list = menu(page).locator(".v-list").first();
+      await list.evaluate((el) => {
+        el.scrollTop = el.scrollHeight;
+      });
+      await expect(page.locator(`[id="${id}"]`)).toHaveCount(0);
+      await expect(input).not.toHaveAttribute("aria-activedescendant");
+      await expect(input).toBeFocused();
+
+      await list.evaluate((el) => {
+        el.scrollTop = 0;
+      });
+      await expect(input).toHaveAttribute("aria-activedescendant", id);
+    });
 
     test("the menu opens with an animation and closes without a warning", async ({
       page,
@@ -973,12 +999,33 @@ test.describe("keys while the menu is open", () => {
       const select = countrySelect(page);
       const input = textInput(select);
 
+      // every animation started on the menu, with the menu's pointer-events at its start
+      await page.evaluate(() => {
+        const started: string[] = [];
+        (window as unknown as { menuAnimations: string[] }).menuAnimations =
+          started;
+        const animate = Element.prototype.animate;
+        Element.prototype.animate = function (this: Element, ...args) {
+          if (this.classList.contains("v-autocomplete__content")) {
+            started.push((this as HTMLElement).style.pointerEvents);
+          }
+          return animate.apply(this, args);
+        };
+      });
+      const started = () =>
+        page.evaluate(
+          () => (window as unknown as { menuAnimations: string[] }).menuAnimations,
+        );
+
       await input.click();
       await expect(menu(page).getByRole("option").first()).toBeVisible();
-      const animated = await menuOverlay(page).evaluate(
-        (el) => el.getAnimations().length,
-      );
-      expect(animated).toBeGreaterThan(0);
+      await expect.poll(started).toEqual(["none"]);
+      // the menu takes pointer events once it has entered
+      await expect
+        .poll(() =>
+          menuOverlay(page).evaluate((el) => (el as HTMLElement).style.pointerEvents),
+        )
+        .toBe("");
       await page.keyboard.press("Tab");
       await expectClosedPastField(page, select, afterCountry(page));
 

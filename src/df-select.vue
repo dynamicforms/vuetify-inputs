@@ -36,7 +36,8 @@
     @update:menu="onUpdateMenu"
     @update:model-value="onSelect"
     @click:clear="onClear"
-    @blur="touched = true"
+    @focus="inputFocused = true"
+    @blur="onInputBlur"
     @mousedown.capture="onMouseDown($event)"
     @keydown.capture="onKeydownCapture($event)"
     @input.capture="keptClosed = false"
@@ -126,14 +127,12 @@
 import { castArray, isEqual, unionBy } from 'lodash-es';
 import {
   computed,
-  defineComponent,
   type Directive,
-  h,
   nextTick,
   onBeforeUnmount,
   ref,
+  shallowReactive,
   toRefs,
-  Transition,
   unref,
   useAttrs,
   useId,
@@ -159,6 +158,7 @@ import {
 import { clearControlProps } from './helpers/clear-control';
 import { useClientRendered } from './helpers/client-rendered';
 import DfClearButton from './helpers/df-clear-button.vue';
+import { DfSelectMenuTransition } from './helpers/df-select-menu-transition';
 import {
   choiceContent,
   choiceText,
@@ -445,11 +445,20 @@ function onMouseDown(event: MouseEvent) {
   }
 }
 
+// the keys the autocomplete ignores during an IME composition
+const COMPOSITION_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowRight', 'ArrowLeft', 'Enter', 'Escape', 'Tab', ' '];
+
 // Without allowNull, Backspace and Delete on the search input do not reach the autocomplete while they would remove
 // the last choice: the only chip of a multiple select, or a single select's choice while no text is typed. The key
 // still edits the typed text. Keys of an IME composition are left to the input.
 function onKeydownCapture(event: KeyboardEvent) {
-  if (event.isComposing || event.keyCode === 229) return;
+  if (event.isComposing) return;
+  if (event.keyCode === 229) {
+    // The autocomplete reads isComposing only: such a key, e.g. Safari's Enter that ends a composition, does not reach
+    // it.
+    if (COMPOSITION_KEYS.includes(event.key)) event.stopPropagation();
+    return;
+  }
   if (onMenuKey(event, false)) return;
   onClosedMenuKey(event);
   if (allowNull.value || (event.key !== 'Backspace' && event.key !== 'Delete')) return;
@@ -499,9 +508,26 @@ function searchInput(): HTMLInputElement | null {
 
 // Vuetify's item of every option element in the menu
 const optionItems = new WeakMap<Element, any>();
+// the option elements in the menu by their id; the virtual scroll mounts only the options in view
+const renderedOptions = shallowReactive(new Map<string, Element>());
+const renderedIds = new WeakMap<Element, string>();
+function trackOption(el: HTMLElement, item: any) {
+  optionItems.set(el, item);
+  const previous = renderedIds.get(el);
+  if (previous === el.id) return;
+  if (previous !== undefined && renderedOptions.get(previous) === el) renderedOptions.delete(previous);
+  renderedIds.set(el, el.id);
+  renderedOptions.set(el.id, el);
+}
+function untrackOption(el: HTMLElement) {
+  const id = renderedIds.get(el);
+  if (id !== undefined && renderedOptions.get(id) === el) renderedOptions.delete(id);
+  renderedIds.delete(el);
+}
 const vOptionItem: Directive<HTMLElement, any> = {
-  mounted: (el, { value }) => optionItems.set(el, value),
-  updated: (el, { value }) => optionItems.set(el, value),
+  mounted: (el, { value }) => trackOption(el, value),
+  updated: (el, { value }) => trackOption(el, value),
+  unmounted: (el) => untrackOption(el),
 };
 const optionId = (index: number) => `${fieldId()}-option-${index}`;
 
@@ -563,12 +589,16 @@ const highlighted = computed(() => {
   return focusedOption.value ?? firstMatch(state);
 });
 const isHighlighted = (item: any) => highlighted.value != null && highlighted.value.value === item.value;
+// the highlighted option's id while the input has the focus and the option is rendered
+const inputFocused = ref(false);
 const activeDescendant = computed(() => {
   const item = highlighted.value;
   const state = selectState();
-  if (item == null || !state) return undefined;
+  if (!inputFocused.value || item == null || !state) return undefined;
   const index = state.filteredItems.findIndex((it) => it.value === item.value);
-  return index < 0 ? undefined : optionId(index);
+  if (index < 0) return undefined;
+  const id = optionId(index);
+  return renderedOptions.has(id) ? id : undefined;
 });
 
 // Vuetify marks the first match as active, as it does a chosen option: the first match is marked as highlighted instead
@@ -595,21 +625,37 @@ const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), ' +
   'textarea:not([disabled]), [tabindex], [contenteditable="true"]';
 
-// Focuses the first element in the tab order after the field, past the field's own buttons; without one, the focus
-// leaves the input.
+// whether `el` takes the focus from the keyboard: in the tab order, enabled, not inert and visible
+function takesFocus(el: HTMLElement): boolean {
+  return (
+    el.tabIndex >= 0 &&
+    !el.matches(':disabled') &&
+    !el.closest('[inert]') &&
+    (typeof el.checkVisibility !== 'function' || el.checkVisibility({ visibilityProperty: true }))
+  );
+}
+
+/**
+ * Focuses the next focusable element after the field in document order, past the field's own buttons and its menu.
+ * A field inside an overlay (a dialog) looks for it in that overlay only. Without one, the focus leaves the input.
+ */
 function focusAfterField() {
   const root: Element | undefined = dfSelectRef.value?.$el;
   if (!(root instanceof Element)) return;
-  const next = Array.from(document.querySelectorAll<HTMLElement>(FOCUSABLE)).find(
+  const menu = document.querySelector(`[data-df-select-menu="${generatedId}"]`);
+  const scope: ParentNode = root.closest('.v-overlay__content') ?? document;
+  const candidates = Array.from(scope.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
     (el) =>
-      el.tabIndex >= 0 &&
       !root.contains(el) &&
-      !el.closest('.v-overlay-container') &&
+      !menu?.contains(el) &&
       root.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING &&
-      (typeof el.checkVisibility !== 'function' || el.checkVisibility()),
+      takesFocus(el),
   );
-  if (next) next.focus();
-  else (document.activeElement as HTMLElement | null)?.blur();
+  for (const el of candidates) {
+    el.focus();
+    if (document.activeElement === el) return;
+  }
+  (document.activeElement as HTMLElement | null)?.blur();
 }
 
 /**
@@ -661,6 +707,11 @@ function onMenuKey(event: KeyboardEvent, fromMenu: boolean): boolean {
   return true;
 }
 
+function onInputBlur() {
+  touched.value = true;
+  inputFocused.value = false;
+}
+
 // A key on the input that opens the closed menu lets it open again after a key closed it.
 function onClosedMenuKey(event: KeyboardEvent) {
   const state = selectState();
@@ -677,64 +728,16 @@ function focusOption(menu: Element, value: any) {
   });
 }
 
-function onMenuKeydownCapture(event: KeyboardEvent) {
-  if (event.isComposing || event.keyCode === 229) return;
-  onMenuKey(event, true);
-}
-
-const reducedMotion = () =>
-  typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-const menuAnimations = new WeakMap<Element, Animation>();
-
-/**
- * The menu's transition: the menu fades and grows in when it opens, and leaves at once when it closes. Once the menu
- * has left, Vuetify focuses the input of a field that holds the focus: after a close transition, that would take the
- * focus from an element the user reached in the meantime.
- */
-const MenuTransition = defineComponent({
-  name: 'DfSelectMenuTransition',
-  // the overlay's activator, which Vuetify passes to every transition
-  props: { target: { type: null, default: undefined } },
-  setup(_props, { slots }) {
-    function onBeforeEnter(el: Element) {
-      (el as HTMLElement).style.visibility = 'hidden';
-    }
-    // shown after two frames, once the overlay has placed the menu
-    async function onEnter(el: Element, done: () => void) {
-      await nextFrame();
-      await nextFrame();
-      (el as HTMLElement).style.visibility = '';
-      if (typeof el.animate !== 'function') {
-        done();
-        return;
-      }
-      const keyframes = reducedMotion() ? [{ opacity: 0 }, {}] : [{ opacity: 0, transform: 'scale(0.9)' }, {}];
-      const animation = el.animate(keyframes, {
-        duration: reducedMotion() ? 125 : 225,
-        easing: 'cubic-bezier(0.0, 0, 0.2, 1)',
-      });
-      menuAnimations.set(el, animation);
-      animation.finished.then(done, done);
-    }
-    function onLeave(el: Element, done: () => void) {
-      (el as HTMLElement).style.visibility = '';
-      menuAnimations.get(el)?.cancel();
-      done();
-    }
-    return () => h(Transition, { css: false, onBeforeEnter, onEnter, onLeave }, slots);
-  },
-});
-
 const menuProps = {
   maxHeight: '400',
   contentClass: 'df-component',
   contentProps: {
-    onKeydownCapture: onMenuKeydownCapture,
+    onKeydownCapture: (event: KeyboardEvent) => onMenuKey(event, true),
     onFocusin: onMenuFocusin,
     onFocusout: onMenuFocusout,
+    'data-df-select-menu': generatedId,
   },
-  transition: { component: MenuTransition },
+  transition: { component: DfSelectMenuTransition },
 };
 
 watch(

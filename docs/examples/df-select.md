@@ -44,8 +44,10 @@ minimum query length:
 
 While the menu is open, the highlighted option is the option focused with ArrowDown and ArrowUp or, while text is
 typed into the input, the first option that matches it. The highlighted option is outlined in the theme's primary
-colour with the focus overlay; a chosen option shows the activated overlay without an outline. The input's
-`aria-activedescendant` names the highlighted option. The menu closes without a transition.
+colour with the focus overlay; a chosen option shows the activated overlay without an outline. While the input has
+the focus, its `aria-activedescendant` names the highlighted option, as long as the menu renders it: the menu renders
+only the options in view. The menu opens with a fade and a grow and takes no clicks until it has opened; it closes
+without a transition.
 
 | Key | Single select | Multiple select |
 | --- | --- | --- |
@@ -55,15 +57,20 @@ colour with the focus overlay; a chosen option shows the activated overlay witho
 | Shift+Tab | Closes the menu; the value is unchanged and the focus moves back | Same as single |
 | Escape | Closes the menu; the focus stays in the input | Same as single |
 
-The element after the field is the next element in the tab order outside the field: Tab with the menu open skips the
-field's clear button and chip close buttons. A key that confirms an option clears the typed text. A menu closed with
-one of these keys stays closed when choices loaded by `fetchChoices` arrive; typing, a click, ArrowDown, ArrowUp or
-Enter opens it. Keys of an IME composition are left to the input.
+The element after the field is the next focusable element in document order outside the field and its menu. Tab with
+the menu open skips the field's clear button and chip close buttons, and elements that are disabled, inert, hidden or
+out of the tab order (a negative `tabindex`). A field inside a dialog or another overlay moves the focus to the next
+element in that overlay. When the field is the last focusable element of the page or of its overlay, the focus leaves
+the input for the page body.
+
+A key that confirms an option clears the typed text. A menu closed with one of these keys stays closed when choices
+loaded by `fetchChoices` arrive; typing, a click, ArrowDown, ArrowUp or Enter opens it. Keys of an IME composition
+(`isComposing`, or keyCode 229) are left to the input.
 
 With the menu closed, Tab and Shift+Tab move the focus to the next or previous element (the clear button, a chip's close
 button, the next field); focusing the input does not open the menu. ArrowDown and ArrowUp open it. The same keys apply
-with `allowTags` and with `fetchChoices`; with `allowTags`, Enter on typed text that no option matches adds it as a
-new value.
+with `allowTags` and with `fetchChoices`. With `allowTags`, the menu is closed while no option matches the typed
+text; Enter, Tab or leaving the field takes the text as a new value (a multiple select adds it).
 
 ## Props
 

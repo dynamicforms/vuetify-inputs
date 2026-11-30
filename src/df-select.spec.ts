@@ -788,7 +788,8 @@ describe('DfSelect', () => {
         await flushPromises();
         const marked = Array.from(document.querySelectorAll('.df-select-option--highlighted'));
         expect(marked).toEqual([option]);
-        expect(input(wrapper).getAttribute('aria-activedescendant')).toBe(option.id);
+        // the option holds the focus, not the input
+        expect(input(wrapper).hasAttribute('aria-activedescendant')).toBe(false);
 
         await press(option, 'Tab');
         expect(control.value).toBe(2);
@@ -971,6 +972,22 @@ describe('DfSelect', () => {
         wrapper.unmount();
       });
 
+      it('Tab on the chosen first match of a taggable select adds no tag of the typed text', async () => {
+        const control = new Field<any>({ value: [2] });
+        const writes = recordWrites(control);
+        const wrapper = mountField({ control, multiple: true, allowTags: true, choices: ALL_CHOICES });
+        await flushPromises();
+
+        await type(wrapper, 'Choice 2');
+        expect(await press(input(wrapper), 'Tab')).toBe(true);
+        await flushPromises();
+
+        expect(control.value).toEqual([2]);
+        expect(writes).toEqual([]);
+        expectClosedOnNext(wrapper);
+        wrapper.unmount();
+      });
+
       it('Tab adds a focused option and moves the focus past the field', async () => {
         const control = new Field<number[] | null>({ value: [1] });
         const wrapper = mountField({ control, multiple: true, choices: ALL_CHOICES });
@@ -1010,6 +1027,203 @@ describe('DfSelect', () => {
         expect(control.value).toEqual([3]);
         expectClosedOnNext(wrapper);
         wrapper.unmount();
+      });
+    });
+
+    describe('keys of an IME composition', () => {
+      // keyCode cannot be set through the event's init dictionary
+      const composing = (kind: string): KeyboardEventInit =>
+        kind === 'isComposing' ? { isComposing: true } : ({ keyCode: 229 } as KeyboardEventInit);
+
+      async function pressComposing(target: HTMLElement, key: string, kind: string) {
+        const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...composing(kind) });
+        if (kind === 'keyCode') Object.defineProperty(event, 'keyCode', { get: () => 229 });
+        target.dispatchEvent(event);
+        await flushPromises();
+        return event.defaultPrevented;
+      }
+
+      it.each(['isComposing', 'keyCode'])('leaves Tab and Enter to the composition (%s)', async (kind) => {
+        const control = new Field<number | null>({ value: 1 });
+        const wrapper = mountField({ control, choices: ALL_CHOICES });
+        await flushPromises();
+
+        await type(wrapper, 'Choice 3');
+        const target = input(wrapper);
+        for (const key of ['Tab', 'Enter']) {
+          expect(await pressComposing(target, key, kind)).toBe(false);
+          expect(control.value).toBe(1);
+          expect(input(wrapper).getAttribute('aria-expanded')).toBe('true');
+        }
+        wrapper.unmount();
+      });
+    });
+
+    describe('the highlighted option after the focus returns to the input', () => {
+      it('is the first match of the text typed then, not the option focused before', async () => {
+        const control = new Field<number | null>({ value: null });
+        const wrapper = mountField({ control, choices: ALL_CHOICES });
+        await flushPromises();
+
+        await openMenu(wrapper);
+        focusOption('Choice 2');
+        await flushPromises();
+        input(wrapper).focus();
+        await type(wrapper, 'Choice');
+
+        const marked = Array.from(document.querySelectorAll('.df-select-option--highlighted'));
+        expect(marked).toEqual([optionEl('Choice 1')]);
+        expect(input(wrapper).getAttribute('aria-activedescendant')).toBe(optionEl('Choice 1')!.id);
+        wrapper.unmount();
+      });
+    });
+
+    describe('the element Tab moves the focus to', () => {
+      // presses Tab on the first match of typed text
+      async function tabFromTyped(wrapper: Wrapper) {
+        await type(wrapper, 'Choice 3');
+        expect(await press(input(wrapper), 'Tab')).toBe(true);
+      }
+
+      // an element between the field and `next` that does not take the focus from the keyboard
+      const blockers: [string, () => { el: HTMLElement; target: HTMLElement }][] = [
+        [
+          'out of the tab order',
+          () => {
+            const el = document.createElement('button');
+            el.tabIndex = -1;
+            return { el, target: el };
+          },
+        ],
+        [
+          'disabled',
+          () => {
+            const el = document.createElement('button');
+            el.disabled = true;
+            el.setAttribute('tabindex', '0');
+            return { el, target: el };
+          },
+        ],
+        [
+          'inert',
+          () => {
+            const el = document.createElement('div');
+            el.setAttribute('inert', '');
+            const target = document.createElement('button');
+            el.append(target);
+            return { el, target };
+          },
+        ],
+        [
+          'hidden',
+          () => {
+            const el = document.createElement('button');
+            el.checkVisibility = (options?: CheckVisibilityOptions) => !options?.visibilityProperty;
+            return { el, target: el };
+          },
+        ],
+      ];
+
+      it.each(blockers)('skips an element that is %s', async (_name, create) => {
+        const { el, target } = create();
+        next.before(el);
+        const focus = vi.spyOn(target, 'focus');
+        const control = new Field<number | null>({ value: 1 });
+        const wrapper = mountField({ control, choices: ALL_CHOICES });
+        await flushPromises();
+
+        await tabFromTyped(wrapper);
+
+        expect(control.value).toBe(3);
+        expect(focus).not.toHaveBeenCalled();
+        expectClosedOnNext(wrapper);
+        wrapper.unmount();
+        el.remove();
+      });
+
+      it('goes on to the following element when one does not take the focus', async () => {
+        const refusing = document.createElement('button');
+        refusing.focus = () => {};
+        next.before(refusing);
+        const control = new Field<number | null>({ value: 1 });
+        const wrapper = mountField({ control, choices: ALL_CHOICES });
+        await flushPromises();
+
+        await tabFromTyped(wrapper);
+
+        expectClosedOnNext(wrapper);
+        wrapper.unmount();
+        refusing.remove();
+      });
+
+      it('leaves the input for the page when the field is the last focusable element, past its own menu', async () => {
+        next.remove();
+        const control = new Field<number | null>({ value: 1 });
+        const choices: SelectChoice[] = [{ id: 1, text: new MdString('[Choice 1](https://example.com/1)') }];
+        const wrapper = mountField({ control, choices });
+        await flushPromises();
+
+        await openMenu(wrapper);
+        // the menu follows the field in document order, as it does in a page
+        document.body.append(document.querySelector('.v-overlay-container')!);
+        const link = document.querySelector<HTMLElement>('.v-overlay-container a[href]');
+        expect(link).not.toBeNull();
+        const focus = vi.spyOn(link!, 'focus');
+        expect(await press(input(wrapper), 'Tab')).toBe(true);
+
+        expect(focus).not.toHaveBeenCalled();
+        expect(input(wrapper).getAttribute('aria-expanded')).toBe('false');
+        expect(document.activeElement).toBe(document.body);
+        wrapper.unmount();
+      });
+
+      describe('in a dialog', () => {
+        let dialog: HTMLElement;
+        let inDialog: HTMLButtonElement;
+        let afterDialog: HTMLButtonElement;
+        beforeEach(() => {
+          // the content of a VDialog, teleported into the overlay container after the page
+          dialog = document.createElement('div');
+          dialog.className = 'v-overlay-container';
+          const content = document.createElement('div');
+          content.className = 'v-overlay__content';
+          inDialog = document.createElement('button');
+          inDialog.textContent = 'In the dialog';
+          content.append(host, inDialog);
+          dialog.append(content);
+          afterDialog = document.createElement('button');
+          afterDialog.textContent = 'After the dialog';
+          document.body.append(dialog, afterDialog);
+        });
+        afterEach(() => {
+          dialog.remove();
+          afterDialog.remove();
+        });
+
+        it('moves the focus to the next element in the dialog', async () => {
+          const control = new Field<number | null>({ value: 1 });
+          const wrapper = mountField({ control, choices: ALL_CHOICES });
+          await flushPromises();
+
+          await tabFromTyped(wrapper);
+
+          expect(control.value).toBe(3);
+          expect(document.activeElement).toBe(inDialog);
+          wrapper.unmount();
+        });
+
+        it('leaves the input and does not focus an element outside the dialog after the last one', async () => {
+          inDialog.remove();
+          const control = new Field<number | null>({ value: 1 });
+          const wrapper = mountField({ control, choices: ALL_CHOICES });
+          await flushPromises();
+
+          await tabFromTyped(wrapper);
+
+          expect(control.value).toBe(3);
+          expect(document.activeElement).toBe(document.body);
+          wrapper.unmount();
+        });
       });
     });
   });
