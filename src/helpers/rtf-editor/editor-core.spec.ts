@@ -70,6 +70,39 @@ describe('EditorCore writes only what the user edits', () => {
   });
 });
 
+describe('EditorCore after a click without an edit', () => {
+  const list = '<ul><li><p>one</p></li></ul>';
+
+  it('writes nothing when the caret moves in a document that ends with a list', async () => {
+    const { wrapper, vm } = await mountEditor(list);
+
+    vm.editor.commands.setTextSelection(3);
+    await flushPromises();
+
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined();
+  });
+
+  it('writes nothing when the caret moves in a read-only editor', async () => {
+    const { wrapper, vm } = await mountEditor(list);
+    await wrapper.setProps({ readonly: true });
+
+    vm.editor.commands.setTextSelection(3);
+    await flushPromises();
+
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined();
+  });
+
+  it('writes the value once the user types', async () => {
+    const { wrapper, vm } = await mountEditor(list);
+
+    vm.editor.commands.setTextSelection(3);
+    vm.editor.commands.insertContent('x');
+    await flushPromises();
+
+    expect(wrapper.emitted('update:modelValue')?.at(-1)?.[0]).toContain('<p>xone</p>');
+  });
+});
+
 describe('EditorCore bubble menu link prompt', () => {
   it('prompts for a URL using the translated LinkUrl label', async () => {
     const { vm } = await mountEditor('<p>hello world</p>');

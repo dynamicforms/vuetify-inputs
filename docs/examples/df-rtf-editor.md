@@ -70,6 +70,10 @@ so HTML rendered outside this component (a public page, a PDF export, a template
 every list item and cell. `<df-rtf-editor>`'s editing surface has this rule. See also the
 [migration guide](/guide/migration#list-items-and-table-cells-wrap-their-text-in-a-p-now).
 
+The component writes the value only when the user edits the content. A click into the editor writes nothing, also
+where the editor adds an empty paragraph after a document that ends with a list, a table or another block that is not
+a paragraph; the first edit writes the value with that paragraph (`<p></p>`) at the end.
+
 ## Custom Styles
 
 The editor's stylesheet styles several predefined content classes, applied from the toolbar's Style dropdown:

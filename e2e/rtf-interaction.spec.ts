@@ -382,10 +382,9 @@ test('an editor enabled again after being disabled takes typing', async ({ page 
   await expect(bound(page)).toContainText('<p>You can: ok</p>');
 });
 
-// Finding: a click into the editor changes the value without any edit. The document ends with a list; the transaction
-// that follows the click lets TipTap's trailing-node plugin append an empty paragraph, and onUpdate emits it: the value
-// gains '<p></p>', also in a disabled editor, which takes no typing.
-test.fail('a click into a disabled editor and typing leave its value as it was', async ({ page }) => {
+// the demo's document ends with a list: a click lets TipTap's trailing-node plugin append an empty paragraph, which is
+// no edit of the user and must not reach the value
+test('a click into a disabled editor and typing leave its value as it was', async ({ page }) => {
   await page.locator('.demo-container .v-btn', { hasText: /disable editor/i }).click();
   await expect(content(page)).toHaveAttribute('contenteditable', 'false');
   const before = await bound(page).innerText();
@@ -395,8 +394,7 @@ test.fail('a click into a disabled editor and typing leave its value as it was',
   await expect(bound(page)).toHaveText(before, { timeout: 2000 });
 });
 
-// Finding: the same trailing paragraph is appended when the user only clicks into an enabled editor and leaves it.
-test.fail('focusing and leaving the editor without typing adds no empty paragraph to the value', async ({ page }) => {
+test('focusing and leaving the editor without typing adds no empty paragraph to the value', async ({ page }) => {
   await content(page).locator('li').last().click();
   await expect(content(page)).toBeFocused();
   await leaveField(page);

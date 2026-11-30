@@ -150,7 +150,9 @@ const editor = useEditor({
     handlePaste: createImagePasteHandler(() => editor.value),
   },
   // a cleared document is one empty paragraph ('<p></p>'); it is emitted as '', which Required rejects
-  onUpdate: ({ editor: instance }) => {
+  onUpdate: ({ editor: instance, transaction }) => {
+    // only plugins changed the document (the trailing paragraph appended after a click): the user edited nothing
+    if (!transaction.docChanged) return;
     emit('update:modelValue', instance.isEmpty ? '' : instance.getHTML());
   },
 });
