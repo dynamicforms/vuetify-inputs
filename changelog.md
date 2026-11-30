@@ -53,9 +53,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- `DfInput` with `input-type="number"`: a step with the arrow keys or the step controls while the field has focus shows
-  the stepped value without trailing decimal zeros beyond `minFractionDigits`, as on focus (`10.99` stepped by 0.01
-  shows `11`, not `11.00`), so a digit typed after the step is appended instead of being refused by `precision`.
 - `DfRtfEditor` does not style the page's `body` when printing.
 - `DfRtfEditor` writes the value only when the user edits the content. A click into the editor, also a disabled one,
   wrote the value with an empty paragraph (`<p></p>`) added after a document that ends with a list or another block
