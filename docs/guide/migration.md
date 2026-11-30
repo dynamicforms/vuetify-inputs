@@ -88,6 +88,22 @@ application that wants other widths sets `display.thresholds` in `createVuetify`
 a `dragover` without files no longer get the class `v-file-input--dragging`. A disabled or read-only field shows no
 highlight and takes no dropped file.
 
+### Date mode keeps the date part of a value
+
+`DfDateTime` with `input-type="date"` no longer converts a bound value with a time and an offset to the browser's
+zone: it shows the date part as written. `2026-07-15T23:30:00+02:00` shows 15 July in every browser zone, also in
+`Asia/Tokyo`, where that instant falls on 16 July. `timeZone` (prop and setting) does not apply to date mode. A bound
+value whose date is not `YYYY-MM-DD` shows an empty field. The value written once the user edits the date is
+`YYYY-MM-DD`, as before.
+
+An application that binds an instant to a date-mode field and wants its date in a zone converts it with
+[`dateInZone`](/examples/df-datetime#dateinzone) and binds the result:
+
+```ts
+const day = new Field({ value: dateInZone(record.departure) }); // the browser's zone
+const dayAtStop = new Field({ value: dateInZone(record.departure, 'Europe/Ljubljana') });
+```
+
 ### Checklist for 0.17.0
 
 1. Upgrade the application to Vuetify 4 (`vuetify` `^4.3.5`, `vue` `^3.5`).
@@ -99,6 +115,8 @@ highlight and takes no dropped file.
 6. Update tests that send a `dragover` without files to a `DfFile`.
 7. Install `vue-cached-icon` `^3.3.0`, and set `--cached-icon-size` / `--cached-icon-descent` where the application's
    own icons must stay at 1.5em.
+8. Bind `dateInZone(value, timeZone)` to date-mode `DfDateTime` fields that hold an instant and must show its date in
+   a zone.
 
 ## Upgrading to v0.16.0 (from v0.15.x)
 

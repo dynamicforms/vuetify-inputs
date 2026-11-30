@@ -28,6 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `precision`, is kept until the user leaves the field; on blur `v-number-input` writes it set to the nearest bound and
   rounded to `precision`. Entering the field does not write a correction; a step control writes the stepped value,
   limited to `min` and `max`.
+- **Breaking:** `DfDateTime` with `input-type="date"` reads a bound value by its date part as written, in every
+  browser zone and with any `timeZone`: `2026-07-15T23:30:00+02:00` shows 15 July also where that instant falls on
+  16 July. A bound value whose date is not `YYYY-MM-DD` shows an empty field. The value written is `YYYY-MM-DD`.
 - `DfActions`: the breakpoint of the responsive render options is Vuetify 4's display breakpoint (with the default
   thresholds `sm` 600 px, `md` 840 px, `lg` 1145 px, `xl` 1545 px); `xxl` renders the `xl` options.
 - Buttons follow Material Design 3: their labels are not uppercase.
@@ -44,6 +47,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `DfFile`: a file pasted into the focused field is uploaded.
+- `dateInZone(value, timeZone?)`: the date (`YYYY-MM-DD`) of an ISO 8601 instant in an IANA zone or the browser's
+  zone; with `'wall'` and for a value without an offset, the date part as written.
 
 ### Fixed
 

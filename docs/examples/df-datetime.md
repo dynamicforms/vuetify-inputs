@@ -121,18 +121,23 @@ The component accepts and outputs values in the following formats:
   (`YYYY-MM-DDTHH:mm:ss`). The value written carries the offset of the user's local time zone, or of the zone
   `timeZone` names, in force on that date and time; in a zone with daylight saving time a January value carries the
   winter offset regardless of the date of editing. A zero offset is written as `Z`.
-- **date** mode: ISO 8601 date format (`YYYY-MM-DD`). A date without a time is read as that day in local time.
+- **date** mode: ISO 8601 date format (`YYYY-MM-DD`). A bound value is read by its date part as written, in every
+  browser zone and with any `timeZone`: `2026-07-15T23:30:00+02:00` shows 15 July also in `Asia/Tokyo`, where that
+  instant falls on 16 July. A bound value whose date is not `YYYY-MM-DD` shows an empty field. To show an instant as
+  its date in a zone, convert it with [`dateInZone`](#dateinzone) and bind the result.
 - **time** mode: 24-hour time format (`HH:mm:ss`). The time is read and written as given, also on a day the browser's
   zone changes its offset.
 
-The component writes a value only when the user edits the date or the time. A bound value is shown in the user's
-local time, in the zone `timeZone` names, or, with `'wall'`, by its date and time as written, and kept in the field as
-given, with its own offset (`Z` included), so displaying a record neither changes the field nor marks it as changed.
+The component writes a value only when the user edits the date or the time. A datetime-mode value is shown in the
+user's local time, in the zone `timeZone` names, or, with `'wall'`, by its date and time as written. A bound value is
+kept in the field as given, with its own offset (`Z` included), so displaying a record neither changes the field nor
+marks it as changed.
 
 ## Time zone
 
 `timeZone` sets the time zone of a datetime-mode value, for an app that places dates and times in a zone of its own,
-such as the zone of a public-transport stop. Date and time modes ignore it. The date picker and the time picker show the
+such as the zone of a public-transport stop. Date and time modes ignore it: a date is a calendar date and a time a
+wall-clock time, both read and written as given. The date picker and the time picker show the
 day and the time in that zone, whatever the browser's zone.
 
 - Not set: the browser's zone.
@@ -161,6 +166,32 @@ day and the time in that zone, whatever the browser's zone.
 ```
 
 An app whose date-time fields all use one zone sets the `timeZone` [setting](/examples/configuration) instead.
+
+<datetime-time-zone/>
+
+## dateInZone
+
+`dateInZone(value: string, timeZone?: string): string | null` returns the date (`YYYY-MM-DD`) of an ISO 8601 value in
+a time zone. An app that shows an instant as a date in date mode converts it with `dateInZone` and binds the result.
+
+- A value with a time and an offset (`Z` included) is an instant; the result is its date in `timeZone`, an IANA name,
+  with the offset in force at that instant, or in the browser's zone when `timeZone` is not given:
+  `dateInZone('2026-07-15T23:30:00+02:00', 'Asia/Tokyo')` is `'2026-07-16'`, with `'America/New_York'` it is
+  `'2026-07-15'`.
+- With `'wall'`, and for a value without an offset (`2026-07-15`, `2026-07-15T23:30:00`), the result is the value's date
+  part as written.
+- A value that is not ISO 8601, or names a day or a time that does not exist (`2026-02-30`, `25:00`), gives `null`.
+- An unknown zone name is reported with `console.warn`, once per name, and the browser's zone is used.
+
+```ts
+import { Field } from '@dynamicforms/vue-forms';
+import { dateInZone } from '@dynamicforms/vuetify-inputs';
+
+const departure = '2026-07-15T23:30:00+02:00';
+const departureDay = new Field({ value: dateInZone(departure, 'Asia/Tokyo') }); // '2026-07-16'
+```
+
+<datetime-date-mode/>
 
 ## Display Format
 
@@ -233,4 +264,6 @@ const form = new Group({
 
 <script setup>
 import DatetimeBasic from '../components/datetime-basic.vue';
+import DatetimeDateMode from '../components/datetime-date-mode.vue';
+import DatetimeTimeZone from '../components/datetime-time-zone.vue';
 </script>
