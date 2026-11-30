@@ -1,6 +1,12 @@
 <template>
   <div class="editor-container">
-    <rtf-toolbar v-if="clientRendered" :ref="setToolbar" :editor="editor" :button-size="toolbarButtonSize" />
+    <rtf-toolbar
+      v-if="clientRendered"
+      :ref="setToolbar"
+      :editor="editor"
+      :button-size="toolbarButtonSize"
+      :disabled="readonly"
+    />
     <editor-content v-if="clientRendered" class="editor-container__editor" :editor="editor" />
     <!-- on the server, and until it renders in the browser, the value's text -->
     <div v-else class="editor-container__editor">{{ valueText }}</div>
@@ -150,7 +156,9 @@ const editor = useEditor({
     handlePaste: createImagePasteHandler(() => editor.value),
   },
   // a cleared document is one empty paragraph ('<p></p>'); it is emitted as '', which Required rejects
-  onUpdate: ({ editor: instance }) => {
+  onUpdate: ({ editor: instance, transaction }) => {
+    // only plugins changed the document (the trailing paragraph appended after a click): the user edited nothing
+    if (!transaction.docChanged) return;
     emit('update:modelValue', instance.isEmpty ? '' : instance.getHTML());
   },
 });

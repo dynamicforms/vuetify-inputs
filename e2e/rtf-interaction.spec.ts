@@ -382,10 +382,9 @@ test('an editor enabled again after being disabled takes typing', async ({ page 
   await expect(bound(page)).toContainText('<p>You can: ok</p>');
 });
 
-// Finding: a click into the editor changes the value without any edit. The document ends with a list; the transaction
-// that follows the click lets TipTap's trailing-node plugin append an empty paragraph, and onUpdate emits it: the value
-// gains '<p></p>', also in a disabled editor, which takes no typing.
-test.fail('a click into a disabled editor and typing leave its value as it was', async ({ page }) => {
+// the demo's document ends with a list: a click lets TipTap's trailing-node plugin append an empty paragraph, which is
+// no edit of the user and must not reach the value
+test('a click into a disabled editor and typing leave its value as it was', async ({ page }) => {
   await page.locator('.demo-container .v-btn', { hasText: /disable editor/i }).click();
   await expect(content(page)).toHaveAttribute('contenteditable', 'false');
   const before = await bound(page).innerText();
@@ -395,8 +394,7 @@ test.fail('a click into a disabled editor and typing leave its value as it was',
   await expect(bound(page)).toHaveText(before, { timeout: 2000 });
 });
 
-// Finding: the same trailing paragraph is appended when the user only clicks into an enabled editor and leaves it.
-test.fail('focusing and leaving the editor without typing adds no empty paragraph to the value', async ({ page }) => {
+test('focusing and leaving the editor without typing adds no empty paragraph to the value', async ({ page }) => {
   await content(page).locator('li').last().click();
   await expect(content(page)).toBeFocused();
   await leaveField(page);
@@ -405,10 +403,8 @@ test.fail('focusing and leaving the editor without typing adds no empty paragrap
   });
 });
 
-// Finding: the toolbar of a disabled editor stays enabled. setEditable(false, false) emits no `update` and no
-// transaction, so the toolbar's editor tick does not change; a toolbar button focused with the keyboard or by script
-// still edits the disabled field (Enter on "Horizontal line" inserts an <hr>).
-test.fail('the toolbar of a disabled editor is disabled and edits nothing', async ({ page }) => {
+// a toolbar button focused with the keyboard or by script edits nothing in a disabled editor
+test('the toolbar of a disabled editor is disabled and edits nothing', async ({ page }) => {
   const before = await bound(page).innerText();
   await page.locator('.demo-container .v-btn', { hasText: /disable editor/i }).click();
   await expect(content(page)).toHaveAttribute('contenteditable', 'false');
@@ -418,9 +414,8 @@ test.fail('the toolbar of a disabled editor is disabled and edits nothing', asyn
   await expect(bound(page)).toHaveText(before);
 });
 
-// Finding: a click on the field label does not focus the editor. The floating label lies under the field's content
-// (`.df-sub-field`), which receives the click, so `focusFromLabel` never sees a target inside `.v-field-label`.
-test.fail('a click on the field label moves the focus into the editor', async ({ page }) => {
+// the floating label lies under the field's content, which receives the click
+test('a click on the field label moves the focus into the editor', async ({ page }) => {
   const box = await page.locator('.rtf-editor .v-field-label--floating').boundingBox();
   expect(box).not.toBeNull();
   await page.mouse.click(box!.x + box!.width / 2, box!.y + box!.height / 2);

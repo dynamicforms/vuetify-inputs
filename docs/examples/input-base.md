@@ -145,7 +145,7 @@ Without a `control`, `enabled: false` draws the input disabled.
 
 An input that accepts no input shows no clear button, and opens no picker menu (`df-color`, `df-date-time`). `df-file`
 uploads no file dropped on it, `df-image` takes neither a picked nor a dropped image, and `df-rtf-editor` is not
-editable and disables its toolbar.
+editable and disables and dims its whole toolbar.
 
 ## Shown errors
 
