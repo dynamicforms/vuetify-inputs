@@ -1,4 +1,4 @@
-import { type Locator, type Page } from '@playwright/test';
+import { type BrowserContext, type Locator, type Page } from '@playwright/test';
 
 import { menuEntered } from './test';
 
@@ -73,4 +73,10 @@ export async function pasteData(target: Locator, type: string, data: string) {
     },
     { type, data },
   );
+}
+
+// lets the page read and write the async clipboard: Chromium needs the permissions granted, Firefox under Playwright
+// allows it without a prompt and has no clipboard permissions to grant
+export async function allowClipboard(context: BrowserContext, browserName: string) {
+  if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write']);
 }

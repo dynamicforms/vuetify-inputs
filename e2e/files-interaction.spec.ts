@@ -4,7 +4,7 @@ import { type Page } from "@playwright/test";
 
 import { expect, test } from "./test";
 
-import { dropFile, openFileChooser, pasteFile } from "./helpers";
+import { allowClipboard, dropFile, openFileChooser, pasteFile } from "./helpers";
 
 // Scenario tests for df-file and df-image that work the fields the way a user does - pick, drop, paste, clear,
 // download, Tab around, click away - and check what the user sees after every step, not only after the first one.
@@ -404,11 +404,7 @@ test.describe("df-image", () => {
     context,
     browserName,
   }) => {
-    test.skip(
-      browserName !== "chromium",
-      "clipboard permissions can only be granted in Chromium",
-    );
-    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await allowClipboard(context, browserName);
     const initial = await boundValue(page).textContent();
     await page.evaluate(async (base64) => {
       const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));

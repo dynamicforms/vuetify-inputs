@@ -3,7 +3,7 @@ import { fileURLToPath } from 'url';
 
 import { expect, test } from './test';
 
-import { dropFile, openFileChooser } from './helpers';
+import { allowClipboard, dropFile, openFileChooser } from './helpers';
 
 const dirname = fileURLToPath(new URL('.', import.meta.url));
 
@@ -64,8 +64,7 @@ test('replacing an existing image opens the file chooser from the overlay button
 });
 
 test('the paste button uploads an image copied to the clipboard', async ({ page, context, browserName }) => {
-  test.skip(browserName !== 'chromium', 'clipboard permissions can only be granted in Chromium');
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await allowClipboard(context, browserName);
 
   await page.evaluate(async () => {
     // a 1x1 PNG with a red pixel, distinct from the demo's initial SVG
