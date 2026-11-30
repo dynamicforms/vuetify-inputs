@@ -34,9 +34,10 @@ async function rendered(select: Locator): Promise<Locator> {
   return select;
 }
 
-// the user clicks on the card title of the demo, outside of every field
+// the user clicks on the card title of the demo, outside of every field, at its left edge, which an open menu that
+// opens upwards from a field does not cover
 async function clickElsewhere(container: Locator) {
-  await container.locator(".v-card-title").first().click();
+  await container.locator(".v-card-title").first().click({ position: { x: 4, y: 10 } });
 }
 
 async function isFocused(locator: Locator): Promise<boolean> {
@@ -113,9 +114,7 @@ async function openLanguages(page: Page) {
 test.describe("multiple select with static choices", () => {
   test("mouse picks stay chosen after clicking elsewhere, re-opening and leaving with Tab", async ({
     page,
-    browserName,
   }) => {
-    test.fixme(browserName === "firefox", "in Firefox the open menu covers the card title that clickElsewhere clicks");
     await openSelectPage(page);
     const select = fruitSelect(page);
     await expect(chips(select)).toHaveText(["Cherry"]);
@@ -276,9 +275,7 @@ test.describe("multiple select with static choices", () => {
 
   test("a chip close button and the clear button change the value; a pick after clearing stays", async ({
     page,
-    browserName,
   }) => {
-    test.fixme(browserName === "firefox", "in Firefox the open menu covers the card title that clickElsewhere clicks");
     await openSelectPage(page);
     const select = fruitSelect(page);
 
@@ -529,9 +526,7 @@ test.describe("select with fetchChoices", () => {
 
   test("a single taggable select keeps a new value, a fetched choice, and typed text committed by leaving", async ({
     page,
-    browserName,
   }) => {
-    test.fixme(browserName === "firefox", "in Firefox the open menu covers the card title that clickElsewhere clicks");
     await openLanguages(page);
     await ajaxCheckbox(page, "Allow new value entry").check();
     const select = languageSelect(page);
@@ -1279,9 +1274,7 @@ test.describe("keys while the menu is open", () => {
 
     test("Shift+Tab closes the menu and leaves the focus on the chip's close button it reaches", async ({
       page,
-      browserName,
     }) => {
-      test.fixme(browserName === "firefox", "in Firefox Shift+Tab does not reach the chip's close button");
       await openSelectPage(page);
       const select = fruitSelect(page);
       const remove = select.getByRole("button", { name: "Remove Cherry" });
@@ -1294,6 +1287,32 @@ test.describe("keys while the menu is open", () => {
       await page.waitForTimeout(300);
       await expect(remove).toBeFocused();
       await expect(chips(select)).toHaveText(["Cherry"]);
+    });
+
+    test("Shift+Tab without chips closes the menu and leaves the focus on the previous field", async ({ page }) => {
+      await openSelectPage(page);
+      const select = fruitSelect(page);
+      const input = textInput(select);
+
+      await select.getByRole("button", { name: "Remove Cherry" }).click();
+      await expect(chips(select)).toHaveCount(0);
+      await page.keyboard.press("Escape");
+      // the element Shift+Tab reaches from the input while the menu is closed
+      await input.focus();
+      await expect(input).toHaveAttribute("aria-expanded", "false");
+      await page.keyboard.press("Shift+Tab");
+      await expectLeft(select);
+      const previous = page.locator(":focus");
+      await previous.evaluate((el) => el.setAttribute("data-e2e-previous", ""));
+
+      await select.locator(".v-field").click();
+      await expect(menu(page).getByRole("option").first()).toBeVisible();
+      await page.keyboard.press("Shift+Tab");
+      await expectMenuGoneAtOnce(page);
+      await expect(page.locator("[data-e2e-previous]")).toBeFocused();
+      await page.waitForTimeout(300);
+      await expect(page.locator("[data-e2e-previous]")).toBeFocused();
+      await expectLeft(select);
     });
 
     test("a click on a chip's close button while the menu is open removes the chip and keeps the focus in the input", async ({
