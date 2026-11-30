@@ -27,16 +27,19 @@
     :multiple="multiple"
     :loading="loading"
     :hide-selected="false"
+    :menu="menuOpen"
     :menu-props="menuProps"
     :list-props="listProps"
     :search="autocompleteSearch"
     v-bind="{ ...vuetifyBindings, ...inputAttrs(chipCount()) }"
     @update:search="onSearch"
+    @update:menu="onUpdateMenu"
     @update:model-value="onSelect"
     @click:clear="onClear"
     @blur="touched = true"
     @mousedown.capture="onMouseDown($event)"
     @keydown.capture="onKeydownCapture($event)"
+    @input.capture="keptClosed = false"
   >
     <template #chip="{ internalItem: item, index }">
       <v-chip
@@ -73,8 +76,14 @@
       <df-label :data="labelData" />
     </template>
 
-    <template #item="{ props: prps, internalItem: item }">
-      <v-list-item v-choice-label="isRich(item.raw?.content)" v-option-item="item" v-bind="prps">
+    <template #item="{ props: prps, internalItem: item, index }">
+      <v-list-item
+        :id="optionId(index)"
+        v-choice-label="isRich(item.raw?.content)"
+        v-option-item="item"
+        v-bind="optionProps(prps)"
+        :class="{ 'df-select-option--highlighted': isHighlighted(item) }"
+      >
         <template #prepend>
           <span v-if="item.raw?.icon" class="me-1">
             <cached-icon class="action-icon" :name="item.raw.icon" aria-hidden="true" />
@@ -115,9 +124,23 @@
 
 <script setup lang="ts">
 import { castArray, isEqual, unionBy } from 'lodash-es';
-import { computed, type Directive, nextTick, onBeforeUnmount, ref, toRefs, unref, useAttrs, useId, watch } from 'vue';
+import {
+  computed,
+  defineComponent,
+  type Directive,
+  h,
+  nextTick,
+  onBeforeUnmount,
+  ref,
+  toRefs,
+  Transition,
+  unref,
+  useAttrs,
+  useId,
+  watch,
+} from 'vue';
 import { CachedIcon } from 'vue-cached-icon';
-import { VAutocomplete, VCombobox, VDialogTransition } from 'vuetify/components';
+import { VAutocomplete, VCombobox } from 'vuetify/components';
 
 import { DfSelectProps } from './dynamicforms-component-props';
 import {
@@ -286,7 +309,12 @@ function inputAttrs(chips: number): Record<string, unknown> {
     bindings['aria-describedby'],
     attrs['aria-describedby'],
   ].filter(Boolean);
-  return { ...attrs, id, 'aria-describedby': describedBy.length ? describedBy.join(' ') : undefined };
+  return {
+    ...attrs,
+    id,
+    'aria-describedby': describedBy.length ? describedBy.join(' ') : undefined,
+    'aria-activedescendant': activeDescendant.value ?? attrs['aria-activedescendant'],
+  };
 }
 // the clear button is offered under allowNull to a select that accepts input; Vuetify shows it while there is a value
 const offersClear = computed(() => allowNull.value && !vuetifyBindings.value.readonly);
@@ -408,6 +436,7 @@ function checkMultiline() {
 }
 
 function onMouseDown(event: MouseEvent) {
+  keptClosed.value = false;
   // a mousedown on a chip's close button or inside it
   const target = event.target;
   if (target instanceof HTMLElement && target.closest('.v-chip__close')) {
@@ -418,9 +447,11 @@ function onMouseDown(event: MouseEvent) {
 
 // Without allowNull, Backspace and Delete on the search input do not reach the autocomplete while they would remove
 // the last choice: the only chip of a multiple select, or a single select's choice while no text is typed. The key
-// still edits the typed text.
+// still edits the typed text. Keys of an IME composition are left to the input.
 function onKeydownCapture(event: KeyboardEvent) {
+  if (event.isComposing || event.keyCode === 229) return;
   if (onMenuKey(event, false)) return;
+  onClosedMenuKey(event);
   if (allowNull.value || (event.key !== 'Backspace' && event.key !== 'Delete')) return;
   const target = event.target;
   if (!(target instanceof HTMLInputElement) || target.type === 'hidden') return;
@@ -472,11 +503,13 @@ const vOptionItem: Directive<HTMLElement, any> = {
   mounted: (el, { value }) => optionItems.set(el, value),
   updated: (el, { value }) => optionItems.set(el, value),
 };
+const optionId = (index: number) => `${fieldId()}-option-${index}`;
 
 // the autocomplete's or combobox's exposed state
 interface SelectState {
   menu: boolean;
   isPristine: boolean;
+  search: string;
   filteredItems: any[];
   select: (item: any, set?: boolean | null) => void;
 }
@@ -485,17 +518,65 @@ function selectState(): SelectState | null {
   return (dfSelectRef.value as unknown as SelectState | null) ?? null;
 }
 
+// Whether the menu is open. After a key closes it, it opens again only on the user's action (typing, a click, a key
+// that opens it): choices that arrive later do not open it.
+const menuOpen = ref(false);
+const keptClosed = ref(false);
+function onUpdateMenu(open: boolean) {
+  if (open && keptClosed.value) return;
+  menuOpen.value = open;
+}
+
+// the option that holds the focus in the menu, moved there with the arrow keys
+const focusedOption = ref<any>(null);
+function onMenuFocusin(event: FocusEvent) {
+  const option = event.target instanceof Element ? event.target.closest('.v-list-item') : null;
+  focusedOption.value = option ? (optionItems.get(option) ?? null) : null;
+}
+function onMenuFocusout(event: FocusEvent) {
+  const next = event.relatedTarget;
+  if (!(next instanceof Element) || !next.closest('.v-list-item')) focusedOption.value = null;
+}
+
+// the first option that is not disabled, while text is typed into the input
+function firstMatch(state: SelectState): any {
+  if (state.isPristine) return null;
+  return state.filteredItems.find((item) => item.type === 'item' && !item.props?.disabled) ?? null;
+}
+
 /**
- * The option the keyboard highlights in the open menu: the focused option, else, while text is typed into the input,
- * the first option, which Vuetify shows as active.
+ * The option the keyboard highlights in the open menu: the option that holds the focus, else, while text is typed into
+ * the input, the first match. Tab and Enter act on it.
  */
 function highlightedItem(state: SelectState, target: EventTarget | null): any {
   if (target instanceof Element && target !== searchInput()) {
     const option = target.closest('.v-list-item');
     return option ? (optionItems.get(option) ?? null) : null;
   }
-  if (state.isPristine) return null;
-  return state.filteredItems.find((item) => item.type === 'item' && !item.props?.disabled) ?? null;
+  return firstMatch(state);
+}
+
+// highlightedItem() for the rendered menu
+const highlighted = computed(() => {
+  const state = selectState();
+  if (!state?.menu) return null;
+  return focusedOption.value ?? firstMatch(state);
+});
+const isHighlighted = (item: any) => highlighted.value != null && highlighted.value.value === item.value;
+const activeDescendant = computed(() => {
+  const item = highlighted.value;
+  const state = selectState();
+  if (item == null || !state) return undefined;
+  const index = state.filteredItems.findIndex((it) => it.value === item.value);
+  return index < 0 ? undefined : optionId(index);
+});
+
+// Vuetify marks the first match as active, as it does a chosen option: the first match is marked as highlighted instead
+function optionProps(props: Record<string, any>): Record<string, any> {
+  if (!('active' in props)) return props;
+  const rest = { ...props };
+  delete rest.active;
+  return rest;
 }
 
 function isChosen(item: any): boolean {
@@ -503,25 +584,49 @@ function isChosen(item: any): boolean {
   return Array.isArray(shown) ? shown.includes(item.value) : shown === item.value;
 }
 
-// closes the menu with the focus in the input; a combobox opens it again when a pick empties its search text
+// closes the menu with the focus in the input; it stays closed until the user opens it
 function closeMenu(state: SelectState) {
   searchInput()?.focus();
+  keptClosed.value = true;
   state.menu = false;
-  nextTick(() => {
-    state.menu = false;
-  });
+}
+
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), ' +
+  'textarea:not([disabled]), [tabindex], [contenteditable="true"]';
+
+// Focuses the first element in the tab order after the field, past the field's own buttons; without one, the focus
+// leaves the input.
+function focusAfterField() {
+  const root: Element | undefined = dfSelectRef.value?.$el;
+  if (!(root instanceof Element)) return;
+  const next = Array.from(document.querySelectorAll<HTMLElement>(FOCUSABLE)).find(
+    (el) =>
+      el.tabIndex >= 0 &&
+      !root.contains(el) &&
+      !el.closest('.v-overlay-container') &&
+      root.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING &&
+      (typeof el.checkVisibility !== 'function' || el.checkVisibility()),
+  );
+  if (next) next.focus();
+  else (document.activeElement as HTMLElement | null)?.blur();
 }
 
 /**
- * Tab, Shift+Tab and Enter while the menu is open, from the input or from an option. Tab picks the highlighted option
- * (a multiple select only adds it) and closes the menu; the focus stays in the input. Shift+Tab closes the menu without
- * a pick. Enter toggles the highlighted option of a multiple select, and picks it and closes the menu of a single
- * select. Returns whether the key was taken.
+ * Tab, Shift+Tab, Enter and Escape while the menu is open, from the input or from an option. Tab picks the highlighted
+ * option (a multiple select only adds it), closes the menu and moves the focus to the element after the field.
+ * Shift+Tab closes the menu without a pick. Enter toggles the highlighted option of a multiple select, and picks it and
+ * closes the menu of a single select. A key that confirms an option clears the typed text. After Tab, Shift+Tab, Enter
+ * or Escape the menu stays closed until the user opens it. Returns whether the key was taken.
  */
 function onMenuKey(event: KeyboardEvent, fromMenu: boolean): boolean {
   const state = selectState();
   if (!state?.menu || event.altKey || event.ctrlKey || event.metaKey) return false;
   if (!fromMenu && event.target !== searchInput()) return false;
+  if (event.key === 'Escape') {
+    keptClosed.value = true;
+    return false;
+  }
   if (event.key === 'Tab') {
     event.stopPropagation();
     if (event.shiftKey) {
@@ -530,8 +635,13 @@ function onMenuKey(event: KeyboardEvent, fromMenu: boolean): boolean {
     }
     event.preventDefault();
     const item = highlightedItem(state, event.target);
-    if (item && !isChosen(item)) state.select(item, true);
-    closeMenu(state);
+    if (item) {
+      if (!isChosen(item)) state.select(item, true);
+      state.search = '';
+    }
+    keptClosed.value = true;
+    state.menu = false;
+    focusAfterField();
     return true;
   }
   if (event.key !== 'Enter' || event.shiftKey) return false;
@@ -541,12 +651,21 @@ function onMenuKey(event: KeyboardEvent, fromMenu: boolean): boolean {
   event.stopPropagation();
   if (multiple.value) {
     state.select(item, !isChosen(item));
+    state.search = '';
     if (fromMenu && event.currentTarget instanceof Element) focusOption(event.currentTarget, item.value);
   } else {
     if (!isChosen(item)) state.select(item, true);
+    state.search = '';
     closeMenu(state);
   }
   return true;
+}
+
+// A key on the input that opens the closed menu lets it open again after a key closed it.
+function onClosedMenuKey(event: KeyboardEvent) {
+  const state = selectState();
+  if (!state || state.menu || event.target !== searchInput()) return;
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Enter') keptClosed.value = false;
 }
 
 // Focuses the option of `value` in `menu` once the menu shows the options for the emptied search text, if rendered.
@@ -559,16 +678,63 @@ function focusOption(menu: Element, value: any) {
 }
 
 function onMenuKeydownCapture(event: KeyboardEvent) {
+  if (event.isComposing || event.keyCode === 229) return;
   onMenuKey(event, true);
 }
 
-// The menu leaves at once when it closes. Once it has left, Vuetify focuses the input of a field that holds the focus:
-// after a close transition, that would take the focus from an element the user reached in the meantime.
+const reducedMotion = () =>
+  typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+const menuAnimations = new WeakMap<Element, Animation>();
+
+/**
+ * The menu's transition: the menu fades and grows in when it opens, and leaves at once when it closes. Once the menu
+ * has left, Vuetify focuses the input of a field that holds the focus: after a close transition, that would take the
+ * focus from an element the user reached in the meantime.
+ */
+const MenuTransition = defineComponent({
+  name: 'DfSelectMenuTransition',
+  // the overlay's activator, which Vuetify passes to every transition
+  props: { target: { type: null, default: undefined } },
+  setup(_props, { slots }) {
+    function onBeforeEnter(el: Element) {
+      (el as HTMLElement).style.visibility = 'hidden';
+    }
+    // shown after two frames, once the overlay has placed the menu
+    async function onEnter(el: Element, done: () => void) {
+      await nextFrame();
+      await nextFrame();
+      (el as HTMLElement).style.visibility = '';
+      if (typeof el.animate !== 'function') {
+        done();
+        return;
+      }
+      const keyframes = reducedMotion() ? [{ opacity: 0 }, {}] : [{ opacity: 0, transform: 'scale(0.9)' }, {}];
+      const animation = el.animate(keyframes, {
+        duration: reducedMotion() ? 125 : 225,
+        easing: 'cubic-bezier(0.0, 0, 0.2, 1)',
+      });
+      menuAnimations.set(el, animation);
+      animation.finished.then(done, done);
+    }
+    function onLeave(el: Element, done: () => void) {
+      (el as HTMLElement).style.visibility = '';
+      menuAnimations.get(el)?.cancel();
+      done();
+    }
+    return () => h(Transition, { css: false, onBeforeEnter, onEnter, onLeave }, slots);
+  },
+});
+
 const menuProps = {
   maxHeight: '400',
   contentClass: 'df-component',
-  contentProps: { onKeydownCapture: onMenuKeydownCapture },
-  transition: { component: VDialogTransition, onLeave: (_el: Element, done: () => void) => done() },
+  contentProps: {
+    onKeydownCapture: onMenuKeydownCapture,
+    onFocusin: onMenuFocusin,
+    onFocusout: onMenuFocusout,
+  },
+  transition: { component: MenuTransition },
 };
 
 watch(
@@ -798,6 +964,21 @@ emitModelValueDisplay();
    field: it stays beside the chip while the text fits there, and wraps to a line of its own when it does not */
 .df-select-single :deep(.v-field__input > input) {
   min-width: min(var(--df-select-search-width), 100%);
+}
+
+/* The highlighted option, which Tab and Enter act on: a ring in the theme's primary colour and the focus overlay. A
+   chosen option is shown by the activated overlay alone. */
+.v-list-item.df-select-option--highlighted {
+  outline: 2px solid rgb(var(--v-theme-primary));
+  outline-offset: -2px;
+}
+
+.v-list-item.df-select-option--highlighted > :deep(.v-list-item__overlay) {
+  opacity: calc(var(--v-focus-opacity) * var(--v-theme-overlay-multiplier));
+}
+
+.v-list-item--active.df-select-option--highlighted > :deep(.v-list-item__overlay) {
+  opacity: calc((var(--v-activated-opacity) + var(--v-focus-opacity)) * var(--v-theme-overlay-multiplier));
 }
 
 .v-chip.df-select-rich-chip {

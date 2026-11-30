@@ -43,15 +43,22 @@ minimum query length:
 ## Keyboard
 
 While the menu is open, the highlighted option is the option focused with ArrowDown and ArrowUp or, while text is
-typed into the input, the first option that matches it. The menu closes without a transition.
+typed into the input, the first option that matches it. The highlighted option is outlined in the theme's primary
+colour with the focus overlay; a chosen option shows the activated overlay without an outline. The input's
+`aria-activedescendant` names the highlighted option. The menu closes without a transition.
 
 | Key | Single select | Multiple select |
 | --- | --- | --- |
-| Tab on a highlighted option | Picks it, closes the menu; the focus stays in the input | Adds it when it is not chosen (never removes it), closes the menu; the focus stays in the input |
-| Tab without a highlighted option | Closes the menu; the value is unchanged and the focus stays in the input | Same as single |
+| Tab on a highlighted option | Picks it, closes the menu; the focus moves to the element after the field | Adds it when it is not chosen (never removes it), closes the menu; the focus moves to the element after the field |
+| Tab without a highlighted option | Closes the menu; the value is unchanged and the focus moves to the element after the field | Same as single |
 | Enter on a highlighted option | Picks it, closes the menu; the focus stays in the input | Toggles it: adds it, or removes it when it is chosen (without `allowNull`, the last choice stays); the menu stays open, and an option focused with the arrow keys keeps the focus |
 | Shift+Tab | Closes the menu; the value is unchanged and the focus moves back | Same as single |
 | Escape | Closes the menu; the focus stays in the input | Same as single |
+
+The element after the field is the next element in the tab order outside the field: Tab with the menu open skips the
+field's clear button and chip close buttons. A key that confirms an option clears the typed text. A menu closed with
+one of these keys stays closed when choices loaded by `fetchChoices` arrive; typing, a click, ArrowDown, ArrowUp or
+Enter opens it. Keys of an IME composition are left to the input.
 
 With the menu closed, Tab and Shift+Tab move the focus to the next or previous element (the clear button, a chip's close
 button, the next field); focusing the input does not open the menu. ArrowDown and ArrowUp open it. The same keys apply

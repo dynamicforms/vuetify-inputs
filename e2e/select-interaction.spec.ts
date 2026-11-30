@@ -39,6 +39,22 @@ async function clickElsewhere(container: Locator) {
   await container.locator(".v-card-title").first().click();
 }
 
+async function isFocused(locator: Locator): Promise<boolean> {
+  return locator.evaluate((el) => el === document.activeElement);
+}
+
+// every console warning and error, and every uncaught error, of the page from now on
+function collectWarnings(page: Page): string[] {
+  const messages: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "warning" || message.type() === "error") {
+      messages.push(message.text());
+    }
+  });
+  page.on("pageerror", (error) => messages.push(error.message));
+  return messages;
+}
+
 async function expectLeft(select: Locator) {
   await expect(select).not.toHaveClass(/v-input--focused/);
   await expect(textInput(select)).toHaveAttribute("aria-expanded", "false");
@@ -160,21 +176,14 @@ test.describe("multiple select with static choices", () => {
     await page.keyboard.press("Enter");
     await expect(chips(select)).toHaveText(["Banana", "Cherry", "Durian"]);
 
-    // focus is on Durian, already chosen: Tab closes the menu and returns to the input, then walks the clear button and
-    // leaves
+    // focus is on Durian, already chosen: Tab closes the menu and leaves the field, past its clear button
     await expect(option(page, "Durian")).toBeFocused();
     await page.keyboard.press("Tab");
     await expectMenuGoneAtOnce(page);
-    await expect(chips(select)).toHaveText(["Banana", "Cherry", "Durian"]);
-    await expect(input).toBeFocused();
+    await expectLeft(select);
     const clear = select.getByRole("button", {
       name: "Clear Choose your fruit",
     });
-    await expect(clear).toBeVisible();
-    await page.keyboard.press("Tab");
-    await expect(clear).toBeFocused();
-    await page.keyboard.press("Tab");
-    await expectLeft(select);
     await expect(chips(select)).toHaveText(["Banana", "Cherry", "Durian"]);
     await page.keyboard.press("Shift+Tab");
     await expect(clear).toBeFocused();
@@ -285,7 +294,6 @@ test.describe("multiple select with static choices", () => {
 });
 
 test.describe("single select bound to a required field", () => {
-
   test("a country picked with the mouse stays after clicking elsewhere and re-opening the menu", async ({
     page,
   }) => {
@@ -654,9 +662,7 @@ test.describe("single select without allowNull", () => {
     await page.keyboard.press("Delete");
     await expectText();
 
-    // the click opened the menu: the first Tab closes it, the second leaves the field
-    await page.keyboard.press("Tab");
-    await expect(input).toBeFocused();
+    // the click opened the menu: Tab closes it and leaves the field
     await page.keyboard.press("Tab");
     await expectLeft(select);
     await expectText();
@@ -674,8 +680,6 @@ test.describe("single select without allowNull", () => {
     await expect(input).toHaveValue("");
     await page.keyboard.press("Backspace");
     await expectText();
-    await page.keyboard.press("Tab");
-    await expect(input).toBeFocused();
     await page.keyboard.press("Tab");
     await expectLeft(select);
     await expectText();
@@ -697,10 +701,7 @@ test.describe("single select with validators", () => {
 
     await textInput(select).click();
     await expect(select).not.toHaveClass(/v-input--error/);
-    // the click opened the menu: the first Tab closes it, the second leaves the field
-    await page.keyboard.press("Tab");
-    await expect(textInput(select)).toBeFocused();
-    await expect(select).not.toHaveClass(/v-input--error/);
+    // the click opened the menu: Tab closes it and leaves the field
     await page.keyboard.press("Tab");
     await expect(select.locator(".v-messages")).toHaveText(
       "Please enter a value",
@@ -711,9 +712,7 @@ test.describe("single select with validators", () => {
     await expect(option(page, "Administrator")).toBeFocused();
     await page.keyboard.press("Enter");
     await page.keyboard.press("Tab");
-    await expect(
-      select.getByRole("button", { name: /^Clear/ }),
-    ).toBeFocused();
+    await expect(select.getByRole("button", { name: /^Clear/ })).toBeFocused();
     await page.keyboard.press("Tab");
     await expectLeft(select);
     await expect(chips(select)).toHaveText(["Administrator"]);
@@ -722,7 +721,7 @@ test.describe("single select with validators", () => {
 });
 
 // Tab, Shift+Tab and Enter while the menu is open. The highlighted option is the option focused with the arrow keys, or
-// the first match of typed text, which the menu shows as active.
+// the first match of typed text, which the menu marks as highlighted.
 test.describe("keys while the menu is open", () => {
   // the menu has left at once, and the focus stays in the input once it has
   async function expectClosedInInput(page: Page, input: Locator) {
@@ -733,7 +732,31 @@ test.describe("keys while the menu is open", () => {
     await expect(input).toBeFocused();
   }
 
+  // the menu has left at once, and the focus is on the element after the field, past its own buttons, once it has
+  async function expectClosedPastField(
+    page: Page,
+    select: Locator,
+    next?: Locator,
+  ) {
+    await expectMenuGoneAtOnce(page);
+    await expectLeft(select);
+    if (next) await expect(next).toBeFocused();
+    const outside = () =>
+      select.evaluate(
+        (el) =>
+          document.activeElement !== document.body &&
+          !el.contains(document.activeElement),
+      );
+    expect(await outside()).toBe(true);
+    await page.waitForTimeout(300);
+    expect(await outside()).toBe(true);
+  }
+
   test.describe("single select", () => {
+    // the element after the country field in the tab order
+    const afterCountry = (page: Page) =>
+      personDemo(page).getByRole("button", { name: /First Name/ });
+
     for (const key of ["Tab", "Enter"]) {
       test(`${key} on an option focused with the arrows picks it`, async ({
         page,
@@ -748,7 +771,11 @@ test.describe("keys while the menu is open", () => {
         await page.keyboard.press("ArrowDown");
         await expect(option(page, "Australia")).toBeFocused();
         await page.keyboard.press(key);
-        await expectClosedInInput(page, input);
+        if (key === "Tab") {
+          await expectClosedPastField(page, select, afterCountry(page));
+        } else {
+          await expectClosedInInput(page, input);
+        }
         await expect(chips(select)).toHaveText(["Australia"]);
         await expect.poll(() => countryValue(page)).toBe("au");
       });
@@ -766,7 +793,11 @@ test.describe("keys while the menu is open", () => {
           "Italy",
         );
         await page.keyboard.press(key);
-        await expectClosedInInput(page, input);
+        if (key === "Tab") {
+          await expectClosedPastField(page, select, afterCountry(page));
+        } else {
+          await expectClosedInInput(page, input);
+        }
         await expect(chips(select)).toHaveText(["Italy"]);
         await expect.poll(() => countryValue(page)).toBe("it");
       });
@@ -791,29 +822,27 @@ test.describe("keys while the menu is open", () => {
       await expect.poll(() => countryValue(page)).toBe("si");
     });
 
-    test("Tab without a highlighted option closes the menu and keeps the value; the next Tab moves on", async ({
+    test("Tab without a highlighted option closes the menu, keeps the value and leaves the field", async ({
       page,
     }) => {
       await openSelectPage(page);
       const select = countrySelect(page);
       const input = textInput(select);
-      const clear = select.getByRole("button", { name: "Clear Country" });
 
       await input.click();
       await expect(menu(page).getByRole("option").first()).toBeVisible();
       await page.keyboard.press("Tab");
-      await expectClosedInInput(page, input);
+      await expectClosedPastField(page, select, afterCountry(page));
       await expect(chips(select)).toHaveText(["Slovenia"]);
 
+      await input.click();
       await page.keyboard.type("Xyz");
       await expect(menu(page)).toBeVisible();
       await expect(menu(page).getByRole("option")).toHaveCount(0);
       await page.keyboard.press("Tab");
-      await expectClosedInInput(page, input);
+      await expectClosedPastField(page, select, afterCountry(page));
       await expect(chips(select)).toHaveText(["Slovenia"]);
 
-      await page.keyboard.press("Tab");
-      await expect(clear).toBeFocused();
       await clickElsewhere(personDemo(page));
       await expect(chips(select)).toHaveText(["Slovenia"]);
       await expect.poll(() => countryValue(page)).toBe("si");
@@ -871,6 +900,130 @@ test.describe("keys while the menu is open", () => {
       await expect(input).toBeFocused();
       await expect(input).toHaveAttribute("aria-expanded", "false");
       await expect(menuOverlay(page)).toHaveCount(0);
+    });
+
+    for (const colorScheme of ["light", "dark"] as const) {
+      test(`the highlighted option has a mark of its own, apart from the chosen one (${colorScheme})`, async ({
+        page,
+      }) => {
+        await page.emulateMedia({ colorScheme });
+        await openSelectPage(page);
+        const select = countrySelect(page);
+        const input = textInput(select);
+        const outline = (locator: Locator) =>
+          locator.evaluate((el) => {
+            const style = getComputedStyle(el);
+            return `${style.outlineStyle} ${style.outlineColor}`;
+          });
+        const primary = await select.evaluate((el) => {
+          const probe = document.createElement("div");
+          probe.style.color = "rgb(var(--v-theme-primary))";
+          el.appendChild(probe);
+          const color = getComputedStyle(probe).color;
+          probe.remove();
+          return color;
+        });
+
+        // the menu opened with no text typed: nothing is highlighted, the chosen country is marked as chosen
+        await input.click();
+        const slovenia = option(page, "Slovenia");
+        await expect(slovenia).toHaveAttribute("aria-selected", "true");
+        await expect(slovenia).toHaveClass(/v-list-item--active/);
+        expect(await outline(slovenia)).toMatch(/^none /);
+        await expect(input).not.toHaveAttribute("aria-activedescendant");
+
+        // the first match of typed text is highlighted, not chosen
+        await page.keyboard.type("Ita");
+        const italy = option(page, "Italy");
+        await expect(italy).toHaveClass(/df-select-option--highlighted/);
+        await expect(italy).not.toHaveClass(/v-list-item--active/);
+        await expect(italy).toHaveAttribute("aria-selected", "false");
+        expect(await outline(italy)).toBe(`solid ${primary}`);
+        await expect(input).toHaveAttribute(
+          "aria-activedescendant",
+          (await italy.getAttribute("id"))!,
+        );
+
+        // an option focused with the arrows takes the mark from the first match
+        await page.keyboard.press("Backspace");
+        await page.keyboard.press("Backspace");
+        await page.keyboard.press("Backspace");
+        await page.keyboard.type("Aus");
+        await page.keyboard.press("ArrowDown");
+        await page.keyboard.press("ArrowDown");
+        const australia = option(page, "Australia");
+        await expect(australia).toBeFocused();
+        await expect(australia).toHaveClass(/df-select-option--highlighted/);
+        await expect(option(page, "Austria")).not.toHaveClass(
+          /df-select-option--highlighted/,
+        );
+        expect(await outline(australia)).toBe(`solid ${primary}`);
+        await expect(input).toHaveAttribute(
+          "aria-activedescendant",
+          (await australia.getAttribute("id"))!,
+        );
+      });
+    }
+
+    test("the menu opens with an animation and closes without a warning", async ({
+      page,
+    }) => {
+      await openSelectPage(page);
+      const warnings = collectWarnings(page);
+      const select = countrySelect(page);
+      const input = textInput(select);
+
+      await input.click();
+      await expect(menu(page).getByRole("option").first()).toBeVisible();
+      const animated = await menuOverlay(page).evaluate(
+        (el) => el.getAnimations().length,
+      );
+      expect(animated).toBeGreaterThan(0);
+      await page.keyboard.press("Tab");
+      await expectClosedPastField(page, select, afterCountry(page));
+
+      await input.focus();
+      await page.keyboard.type("Ita");
+      await page.keyboard.press("Enter");
+      await expectClosedInInput(page, input);
+
+      await input.click();
+      await expect(menu(page)).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(input).toHaveAttribute("aria-expanded", "false");
+
+      await input.click();
+      await expect(menu(page)).toBeVisible();
+      await clickElsewhere(personDemo(page));
+      await expectLeft(select);
+      await page.waitForTimeout(500);
+      expect(warnings).toEqual([]);
+    });
+
+    test("Enter or Tab on the chosen first match clears the typed text", async ({
+      page,
+    }) => {
+      await openSelectPage(page);
+      const select = countrySelect(page);
+      const input = textInput(select);
+
+      for (const key of ["Enter", "Tab"]) {
+        await input.focus();
+        await page.keyboard.type("Slove");
+        await expect(option(page, "Slovenia")).toHaveAttribute(
+          "aria-selected",
+          "true",
+        );
+        await page.keyboard.press(key);
+        if (key === "Tab") {
+          await expectClosedPastField(page, select, afterCountry(page));
+        } else {
+          await expectClosedInInput(page, input);
+        }
+        await expect(input).toHaveValue("");
+        await expect(chips(select)).toHaveText(["Slovenia"]);
+      }
+      await expect.poll(() => countryValue(page)).toBe("si");
     });
 
     test("a click on the clear button while the menu is open clears the value and keeps the focus in the input", async ({
@@ -944,46 +1097,77 @@ test.describe("keys while the menu is open", () => {
       await page.keyboard.type("ban");
       await expect(menu(page).getByRole("option")).toHaveText(["Banana"]);
       await page.keyboard.press("Tab");
-      await expectClosedInInput(page, input);
+      await expectClosedPastField(page, select);
       await expect(chips(select)).toHaveText(["Banana", "Cherry"]);
 
+      await input.focus();
       await page.keyboard.type("che");
       await expect(option(page, "Cherry")).toHaveAttribute(
         "aria-selected",
         "true",
       );
       await page.keyboard.press("Tab");
-      await expectClosedInInput(page, input);
+      await expectClosedPastField(page, select);
       await expect(chips(select)).toHaveText(["Banana", "Cherry"]);
 
+      // an option that is not chosen, focused with the arrows
+      await input.focus();
       await page.keyboard.press("ArrowDown");
       await expect(menu(page)).toBeVisible();
-      await page.keyboard.press("ArrowDown");
-      const focused = menu(page).locator('[role="option"]:focus');
-      await expect(focused).toHaveCount(1);
-      const picked = (await focused.innerText()).trim();
+      const durian = option(page, "Durian");
+      for (let i = 0; i < 6 && !(await isFocused(durian)); i += 1) {
+        await page.keyboard.press("ArrowDown");
+      }
+      await expect(durian).toBeFocused();
+      await expect(durian).toHaveAttribute("aria-selected", "false");
       await page.keyboard.press("Tab");
-      await expectClosedInInput(page, input);
-      await expect(chips(select)).toContainText([picked]);
+      await expectClosedPastField(page, select);
+      await expect(chips(select)).toHaveText(["Banana", "Cherry", "Durian"]);
+      await expect(fruitValue(page)).toContainText("durian");
     });
 
-    test("Tab without a highlighted option only closes the menu", async ({
+    test("Enter or Tab on the chosen first match clears the typed text", async ({
       page,
     }) => {
       await openSelectPage(page);
       const select = fruitSelect(page);
       const input = textInput(select);
-      const clear = select.getByRole("button", {
-        name: "Clear Choose your fruit",
-      });
+
+      await input.focus();
+      await page.keyboard.type("che");
+      await expect(option(page, "Cherry")).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+      await page.keyboard.press("Tab");
+      await expectClosedPastField(page, select);
+      await expect(input).toHaveValue("");
+      await expect(chips(select)).toHaveText(["Cherry"]);
+
+      await input.focus();
+      await page.keyboard.type("ban");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("ban");
+      await expect(option(page, "Banana")).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+      await page.keyboard.press("Enter");
+      await expect(input).toHaveValue("");
+      await expect(chips(select)).toHaveText(["Cherry"]);
+    });
+
+    test("Tab without a highlighted option closes the menu and leaves the field", async ({
+      page,
+    }) => {
+      await openSelectPage(page);
+      const select = fruitSelect(page);
 
       await select.locator(".v-field").click();
       await expect(menu(page).getByRole("option").first()).toBeVisible();
       await page.keyboard.press("Tab");
-      await expectClosedInInput(page, input);
+      await expectClosedPastField(page, select);
       await expect(chips(select)).toHaveText(["Cherry"]);
-      await page.keyboard.press("Tab");
-      await expect(clear).toBeFocused();
       await expect(fruitValue(page)).toContainText("cherry");
     });
 
@@ -1038,9 +1222,10 @@ test.describe("keys while the menu is open", () => {
         FETCH,
       );
       await page.keyboard.press("Tab");
-      await expectClosedInInput(page, input);
+      await expectClosedPastField(page, select);
       await expect(languageValue(page)).toHaveText(/Selected value:\s*py\s*$/);
 
+      await input.focus();
       await page.keyboard.press("ArrowDown");
       await expect(menu(page)).toBeVisible();
       await page.keyboard.press("Escape");
@@ -1048,8 +1233,66 @@ test.describe("keys while the menu is open", () => {
       await input.click();
       await expect(menu(page)).toBeVisible();
       await page.keyboard.press("Tab");
-      await expectClosedInInput(page, input);
+      await expectClosedPastField(page, select);
       await expect(languageValue(page)).toHaveText(/Selected value:\s*py\s*$/);
+    });
+
+    test("Tab or Escape while a fetch is in flight closes the menu, which stays closed once the choices arrive", async ({
+      page,
+    }) => {
+      await openLanguages(page);
+      await minimumQueryCheckbox(page).check();
+      const select = languageSelect(page);
+      const input = textInput(select);
+
+      await input.click();
+      await page.keyboard.type("Py");
+      await expect(menu(page)).toContainText("Loading");
+      await page.keyboard.press("Tab");
+      await expectClosedPastField(page, select);
+      await page.waitForTimeout(4000);
+      await expect(input).toHaveAttribute("aria-expanded", "false");
+      await expect(menuOverlay(page)).toHaveCount(0);
+      await expect(languageValue(page)).toHaveText(NO_LANGUAGE);
+
+      await input.click();
+      await page.keyboard.type("Ja");
+      await expect(menu(page)).toContainText("Loading");
+      await page.keyboard.press("Escape");
+      await expect(input).toHaveAttribute("aria-expanded", "false");
+      await page.waitForTimeout(4000);
+      await expect(input).toHaveAttribute("aria-expanded", "false");
+      await expect(menuOverlay(page)).toHaveCount(0);
+      await expect(input).toBeFocused();
+      await expect(languageValue(page)).toHaveText(NO_LANGUAGE);
+
+      // typing opens it again
+      await page.keyboard.type("v");
+      await expect(option(page, /\bJava\W+Statically typed/)).toBeVisible(
+        FETCH,
+      );
+    });
+
+    test("Enter while a fetch is in flight picks nothing, also once the choices arrive", async ({
+      page,
+    }) => {
+      await openLanguages(page);
+      await minimumQueryCheckbox(page).check();
+      const select = languageSelect(page);
+      const input = textInput(select);
+
+      await input.click();
+      await page.keyboard.type("Ja");
+      await expect(menu(page)).toContainText("Loading");
+      await page.keyboard.press("Enter");
+      await expect(option(page, /\bJava\W+Statically typed/)).toBeVisible(
+        FETCH,
+      );
+      await expect(menu(page)).toBeVisible();
+      await expect(languageValue(page)).toHaveText(NO_LANGUAGE);
+      await page.keyboard.press("Tab");
+      await expectClosedPastField(page, select);
+      await expect(languageValue(page)).toHaveText(/Selected value:\s*js\s*$/);
     });
 
     test("a multiple taggable select: Tab adds the highlighted choice, Enter toggles it", async ({
@@ -1063,13 +1306,12 @@ test.describe("keys while the menu is open", () => {
 
       await input.click();
       await page.keyboard.type("Rub");
-      await expect(option(page, /Ruby\W+Dynamically typed/)).toBeVisible(
-        FETCH,
-      );
+      await expect(option(page, /Ruby\W+Dynamically typed/)).toBeVisible(FETCH);
       await page.keyboard.press("Tab");
-      await expectClosedInInput(page, input);
+      await expectClosedPastField(page, select);
       await expect(languageValue(page)).toHaveText(/\[\s*"ruby"\s*\]/);
 
+      await input.click();
       await page.keyboard.type("Rub");
       const ruby = option(page, /Ruby\W+Dynamically typed/);
       await expect(ruby).toHaveAttribute("aria-selected", "true", FETCH);
