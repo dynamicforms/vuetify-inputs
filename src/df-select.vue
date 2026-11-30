@@ -27,12 +27,13 @@
     :multiple="multiple"
     :loading="loading"
     :hide-selected="false"
-    :menu-props="{ maxHeight: '400', contentClass: 'df-component' }"
+    :menu-props="menuProps"
     :list-props="listProps"
     :search="autocompleteSearch"
     v-bind="{ ...vuetifyBindings, ...inputAttrs(chipCount()) }"
     @update:search="onSearch"
     @update:model-value="onSelect"
+    @update:menu="onMenuToggle"
     @click:clear="onClear"
     @blur="touched = true"
     @mousedown.capture="onMouseDown($event)"
@@ -459,12 +460,71 @@ const resizeObserver =
         observedWidth = width;
         checkMultiline();
       });
+// The element inside the field that takes the focus while the menu closes. Once the menu has left, Vuetify focuses the
+// input of a field that holds the focus; the focus goes back to that element.
+let menuClosing = false;
+let focusWhileClosing: HTMLElement | null = null;
+// A Tab pressed in the menu returns the focus to the input: the focus it moves within the field is not kept.
+let tabInMenu = false;
+
+function searchInput(): HTMLInputElement | null {
+  const root: Element | undefined = dfSelectRef.value?.$el;
+  return root instanceof Element ? root.querySelector<HTMLInputElement>('input:not([type="hidden"])') : null;
+}
+
+function onMenuKeydown(event: KeyboardEvent) {
+  if (event.key !== 'Tab') return;
+  tabInMenu = true;
+  setTimeout(() => {
+    tabInMenu = false;
+  });
+}
+
+function onMenuToggle(open: boolean) {
+  menuClosing = !open;
+  focusWhileClosing = null;
+}
+
+// The input taking the focus while the menu closes is the user's move, unless it is Vuetify's after the menu has left,
+// which onMenuAfterLeave() sees before this microtask.
+function onFieldFocusin(event: FocusEvent) {
+  if (!menuClosing || tabInMenu || !(event.target instanceof HTMLElement)) return;
+  if (event.target === searchInput()) {
+    queueMicrotask(() => {
+      focusWhileClosing = null;
+    });
+  } else {
+    focusWhileClosing = event.target;
+  }
+}
+
+// runs after Vuetify's own afterLeave handler
+function onMenuAfterLeave() {
+  const target = focusWhileClosing;
+  menuClosing = false;
+  focusWhileClosing = null;
+  const root: Element | undefined = dfSelectRef.value?.$el;
+  if (!target?.isConnected || !(root instanceof Element) || !root.contains(target)) return;
+  if (document.activeElement === searchInput()) target.focus();
+}
+
+const menuProps = {
+  maxHeight: '400',
+  contentClass: 'df-component',
+  contentProps: { onKeydownCapture: onMenuKeydown },
+  onAfterLeave: onMenuAfterLeave,
+};
+
 watch(
   () => dfSelectRef.value?.$el as Element | undefined,
-  (el) => {
+  (el, oldEl) => {
     resizeObserver?.disconnect();
     observedWidth = 0;
-    if (el instanceof Element) resizeObserver?.observe(el);
+    if (oldEl instanceof Element) oldEl.removeEventListener('focusin', onFieldFocusin as EventListener);
+    if (el instanceof Element) {
+      resizeObserver?.observe(el);
+      el.addEventListener('focusin', onFieldFocusin as EventListener);
+    }
   },
 );
 onBeforeUnmount(() => {

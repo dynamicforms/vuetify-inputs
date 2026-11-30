@@ -77,6 +77,8 @@ test('a chosen value is replaced with the keyboard only, without the old name en
   await expect(select.locator('.v-chip')).toContainText('Python');
 
   await page.keyboard.press('Tab');
+  await expect(select.locator('.v-chip')).toContainText('Python');
+  await expect(page.locator('.v-overlay-container .v-autocomplete__content')).toHaveCount(0);
   await expect(input).not.toBeFocused();
   await page.keyboard.press('Shift+Tab');
   await expect(input).toBeFocused();

@@ -79,6 +79,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the typed text.
 - `DfSelect` with `multiple` and without `allowNull`: a click, Enter or Space on the menu option of the last chosen
   choice keeps the choice; the value and the chip stay.
+- `DfSelect`: the focus stays on the clear button or a chip's close button that Tab or Shift+Tab reaches while the
+  menu closes. It moved back to the input once the menu's close transition ended.
 
 ## [0.16.6] - 2026-11-28
 

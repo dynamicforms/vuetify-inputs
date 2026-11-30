@@ -12,6 +12,9 @@ import {
 
 const menu = (page: Page) =>
   page.locator(".v-overlay-container .v-overlay--active");
+// the menu's overlay content; it leaves the DOM once the menu's close transition has ended
+const menuOverlay = (page: Page) =>
+  page.locator(".v-overlay-container .v-autocomplete__content");
 const option = (page: Page, name: string | RegExp) =>
   menu(page).getByRole("option", {
     name: typeof name === "string" ? new RegExp(`^${name}$`) : name,
@@ -329,6 +332,7 @@ test.describe("single select bound to a required field", () => {
     await expect(clear).toBeVisible();
 
     await page.keyboard.press("Tab");
+    await expect(menuOverlay(page)).toHaveCount(0);
     await expect(clear).toBeFocused();
     await expect(chips(select)).toHaveText(["Australia"]);
     await page.keyboard.press("Shift+Tab");
@@ -338,6 +342,31 @@ test.describe("single select bound to a required field", () => {
     ).toBeFocused();
     await expect(chips(select)).toHaveText(["Australia"]);
     await expect.poll(() => countryValue(page)).toBe("au");
+  });
+
+  test("Tab to the clear button while the menu closes keeps the focus there once the menu has left", async ({
+    page,
+  }) => {
+    await openSelectPage(page);
+    const select = countrySelect(page);
+    const input = textInput(select);
+    const clear = select.getByRole("button", { name: "Clear Country" });
+
+    await input.focus();
+    await page.keyboard.type("Aus");
+    await expect(menu(page).getByRole("option")).toHaveText([
+      "Austria",
+      "Australia",
+    ]);
+    await page.keyboard.press("Enter");
+    await expect(chips(select)).toHaveText(["Austria"]);
+    await page.keyboard.press("Tab");
+    await expect(clear).toBeFocused();
+    await expect(menuOverlay(page)).toHaveCount(0);
+    await page.waitForTimeout(300);
+    await expect(clear).toBeFocused();
+    await expect(chips(select)).toHaveText(["Austria"]);
+    await expect.poll(() => countryValue(page)).toBe("at");
   });
 
   test("typed text and Tab pick the first match, which stays after leaving", async ({
