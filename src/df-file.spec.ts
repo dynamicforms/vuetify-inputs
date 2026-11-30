@@ -27,12 +27,40 @@ describe('DfFile', () => {
     vi.useRealTimers();
   });
 
-  it('shows drag feedback while dragging over the field', async () => {
+  const dragFiles = { dataTransfer: { types: ['Files'] } };
+
+  it('shows drag feedback while dragging files over the field', async () => {
     const wrapper = mountFile();
 
-    await wrapper.find('input[type="file"]').trigger('dragover');
+    await wrapper.find('input[type="file"]').trigger('dragover', dragFiles);
 
     expect(wrapper.find('.v-file-input').classes()).toContain('v-file-input--dragging');
+  });
+
+  it('shows no drag feedback while dragging something that is not a file', async () => {
+    const wrapper = mountFile();
+
+    await wrapper.find('input[type="file"]').trigger('dragover', { dataTransfer: { types: ['text/plain'] } });
+
+    expect(wrapper.find('.v-file-input').classes()).not.toContain('v-file-input--dragging');
+  });
+
+  it('clears the drag feedback when the drag leaves the field', async () => {
+    const wrapper = mountFile();
+    await wrapper.find('input[type="file"]').trigger('dragover', dragFiles);
+
+    await wrapper.find('.v-file-input .v-field').trigger('dragleave', { relatedTarget: document.body });
+
+    expect(wrapper.find('.v-file-input').classes()).not.toContain('v-file-input--dragging');
+  });
+
+  it.each(['readonly', 'disabled'] as const)('shows no drag feedback on a %s field', async (access) => {
+    const control = new Form.Field<string | null>({ value: null, access });
+    const wrapper = mountFile({ control });
+
+    await wrapper.find('input[type="file"]').trigger('dragover', dragFiles);
+
+    expect(wrapper.find('.v-file-input').classes()).not.toContain('v-file-input--dragging');
   });
 
   it('shows a value set on the field after an upload as the file label', async () => {
