@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A field whose focus moves from its clear button back to its input (Shift+Tab in Firefox, `focus()` from a script in
   any browser) stays focused: typing into a `df-select` opens its menu filtered by the typed text.
+- A Tab or Shift+Tab that closes the menu of a `df-select` leaves the focus where the browser moves it; in Firefox
+  the input took it back, so Shift+Tab from an open menu needed a second press to reach a chip's close button.
+- `df-datetime`: text a value sets into the focused date or time part (the time a typed date gives the time part
+  reached with Tab) is selected, so typing replaces it; in Firefox the typed time was appended to it.
+- `df-file`: the download is named after the last path segment of the file identifier where the response does not
+  name it.
 
 ## [0.17.0] - 2026-11-30
 
