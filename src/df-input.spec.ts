@@ -32,41 +32,39 @@ describe('DfInput', () => {
       { name: 'above max', value: 150, props: { max: 100 }, corrected: 100 },
       { name: 'below min', value: -5, props: { min: 0 }, corrected: 0 },
       { name: 'with more decimals than precision', value: 3.456, props: { precision: 2 }, corrected: 3.46 },
-    ])('keeps a value $name until the user enters the field', async ({ value, props, corrected }) => {
+    ])('keeps a value $name until the user leaves the field', async ({ value, props, corrected }) => {
       const control = new Field<number | null>({ value });
-      const wrapper = mountNumber(control, props);
+      const wrapper = mountNumber(control, props, { attach: true });
       await flushPromises();
 
       expect(control.value).toBe(value);
       expect(control.isChanged).toBe(false);
       expect(wrapper.emitted('update:modelValue')).toBeUndefined();
 
-      await wrapper.find('input').trigger('focusin');
+      const input = wrapper.find('input').element as HTMLInputElement;
+      input.focus();
+      await flushPromises();
+      expect(control.value).toBe(value);
+
+      input.blur();
       await flushPromises();
       expect(control.value).toBe(corrected);
+      wrapper.unmount();
     });
 
-    it('writes nothing on entering a field whose value needs no correction', async () => {
+    it('writes nothing on entering and leaving a field whose value needs no correction', async () => {
       const control = new Field<number | null>({ value: 5 });
-      const wrapper = mountNumber(control, { min: 0, max: 10 });
+      const wrapper = mountNumber(control, { min: 0, max: 10 }, { attach: true });
       await flushPromises();
 
-      await wrapper.find('input').trigger('focusin');
+      const input = wrapper.find('input').element as HTMLInputElement;
+      input.focus();
+      await flushPromises();
+      input.blur();
       await flushPromises();
       expect(control.value).toBe(5);
       expect(wrapper.emitted('update:modelValue')).toBeUndefined();
-    });
-
-    it('drops the held correction when the value is set from outside', async () => {
-      const control = new Field<number | null>({ value: 150 });
-      const wrapper = mountNumber(control, { max: 100 });
-      await flushPromises();
-
-      control.value = 50;
-      await flushPromises();
-      await wrapper.find('input').trigger('focusin');
-      await flushPromises();
-      expect(control.value).toBe(50);
+      wrapper.unmount();
     });
 
     describe('on focus with the whole text selected', () => {

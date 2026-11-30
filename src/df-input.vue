@@ -6,13 +6,12 @@
     @focus.capture="onNumberFocus"
     @beforeinput.capture="onNumberBeforeInput"
     @paste.capture="onNumberPaste"
-    @focusin="onFocusIn"
-    @pointerdown.capture="onEnter"
+    @focusin="keepWholeSelection"
   >
     <component
       :is="isNumber ? 'v-number-input' : 'v-text-field'"
       v-bind="fieldBindings"
-      @update:model-value="onModelUpdate"
+      @update:model-value="value = $event"
       @blur="touched = true"
     >
       <template #label="labelData"><df-label :data="labelData" /></template>
@@ -68,30 +67,6 @@ const fieldBindings = computed((): Record<string, unknown> => {
   };
 });
 
-// v-number-input corrects a value outside min and max or with more decimals than precision when it is mounted. The
-// correction is held until the user enters the field - focuses it or presses one of its controls, which take no
-// focus - and written then; until then the field keeps its value.
-let entered = false;
-let heldCorrection: { value: number | null } | null = null;
-
-function onModelUpdate(newValue: any) {
-  if (isNumber.value) onNumberUpdate(newValue);
-  else value.value = newValue;
-}
-
-function onNumberUpdate(newValue: number | null) {
-  if (entered) value.value = newValue;
-  else heldCorrection = { value: newValue };
-}
-
-function onEnter() {
-  if (entered) return;
-  entered = true;
-  const held = heldCorrection;
-  heldCorrection = null;
-  if (held) value.value = held.value;
-}
-
 // v-number-input trims trailing zeros of the text when it gains focus ("1.00" -> "1"). Replacing the text drops a
 // selection of the whole text, so typing appends to the value instead of replacing it. When the whole text was
 // selected and v-number-input left the replaced text without a selection, the whole text is selected again.
@@ -131,11 +106,6 @@ async function keepWholeSelection(event: FocusEvent) {
   const { input } = state;
   const lost = input.value !== state.before && input.selectionStart === input.selectionEnd;
   if (state.whole && lost && document.activeElement === input) input.select();
-}
-
-function onFocusIn(event: FocusEvent) {
-  onEnter();
-  keepWholeSelection(event);
 }
 
 // With anyDecimalSeparator, a typed "." or "," is replaced by the decimal separator v-number-input uses, and pasted
@@ -195,9 +165,4 @@ function onNumberPaste(event: ClipboardEvent) {
   event.preventDefault();
   insertText(input, normalizeDecimalSeparators(text, decimalSeparator.value));
 }
-
-// a value set from outside replaces the one the held correction was made for
-watch(value, () => {
-  heldCorrection = null;
-});
 </script>
