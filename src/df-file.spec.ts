@@ -105,13 +105,24 @@ describe('DfFile', () => {
 
   it.each([
     ['contracts/doc.pdf', 'doc.pdf'],
-    ['contracts/doc.pdf?v=2', 'doc.pdf'],
-    ['contracts/doc.pdf#page=3', 'doc.pdf'],
-    ['contracts/doc.pdf?a=b/c#x/y', 'doc.pdf'],
-    ['contracts/my%20report%C3%A9.pdf', 'my reporté.pdf'],
-    ['contracts/100%.pdf', '100%.pdf'],
+    ['doc.pdf', 'doc.pdf'],
+    ['uploads/Invoice #12.pdf', 'Invoice #12.pdf'],
+    ['uploads/report?final.pdf', 'report?final.pdf'],
+    ['uploads/a%41.pdf', 'a%41.pdf'],
     ['contracts/', ''],
-  ])('names a blob URL download after the last path segment of %s', async (identifier, name) => {
+  ])('names a blob URL download after the last path segment of identifier %s as is', async (identifier, name) => {
+    expect(await downloadAttribute('blob:mock-url', identifier)).toBe(name);
+  });
+
+  it.each([
+    ['https://cdn.example.com/contracts/doc.pdf', 'doc.pdf'],
+    ['https://cdn.example.com/contracts/doc.pdf?v=2', 'doc.pdf'],
+    ['s3://bucket/contracts/doc.pdf#page=3', 'doc.pdf'],
+    ['https://cdn.example.com/contracts/doc.pdf?a=b/c#x/y', 'doc.pdf'],
+    ['/media/contracts/my%20report%C3%A9.pdf', 'my reporté.pdf'],
+    ['/media/contracts/100%.pdf', '100%.pdf'],
+    ['/media/contracts/', ''],
+  ])('names a blob URL download after URL identifier %s, decoded, without query', async (identifier, name) => {
     expect(await downloadAttribute('blob:mock-url', identifier)).toBe(name);
   });
 

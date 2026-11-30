@@ -308,8 +308,8 @@ test.describe("df-image", () => {
     await expect(clearButton(page)).toBeVisible();
   });
 
-  // one dialog per page: after a dialog opened with Enter, Firefox under Playwright now and then opens no further
-  // dialog for the input
+  // one file dialog per test: in Firefox under Playwright a second file dialog for the same input, opened by a click
+  // or by Enter, now and then never reaches the filechooser event
   test("Enter on the focused field replaces the image", async ({ page }) => {
     const initial = await boundValue(page).textContent();
     // the listener is in place before the key press: a dialog opened before Playwright intercepts it is lost
@@ -326,6 +326,24 @@ test.describe("df-image", () => {
     const chooser = await openFileChooser(page, ".df-image-replace-btn");
     await chooser.setFiles(pngFile("by-button.png"));
     await expectNewUpload(page, initial);
+  });
+
+  test("the image is replaced twice on the same field: through the file dialog, then through the input", async ({
+    page,
+  }) => {
+    const initial = await boundValue(page).textContent();
+    const initialSrc = await preview(page).getAttribute("src");
+
+    const chooser = await openFileChooser(page, ".df-image-replace-btn");
+    await chooser.setFiles(pngFile("first.png"));
+    const first = await expectNewUpload(page, initial);
+    const firstSrc = await preview(page).getAttribute("src");
+    expect(firstSrc).not.toBe(initialSrc);
+
+    // the second file goes straight to the input,: a second file dialog is unreliable in Firefox
+    await fileInput(page).setInputFiles(pngFile("second.png"));
+    await expectNewUpload(page, first);
+    await expect(preview(page)).not.toHaveAttribute("src", firstSrc!);
   });
 
   test("a dropped non-image is rejected, a dropped and a pasted image replace the current one", async ({

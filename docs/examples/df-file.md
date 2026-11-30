@@ -89,9 +89,10 @@ interface FileComms {
   /**
    * Called when the user asks to download the file currently held by the field. Optional - omit it if the
    * backend offers no way to retrieve an already-uploaded file, and the component renders no download button.
-   * For a `blob:` or `data:` URL the file is saved under the last path segment of the identifier (without its
-   * query and fragment, percent-decoded). For any other URL the browser names the file: from the response's
-   * Content-Disposition header, otherwise from the URL.
+   * For a `blob:` or `data:` URL the file is saved under the last path segment of the identifier. An identifier that is
+   * a URL (it has a scheme or starts with `/`) loses its query and fragment and is percent-decoded; any other
+   * identifier is used as is (`uploads/Invoice #12.pdf` → `Invoice #12.pdf`). For any other URL the browser names the
+   * file: from the response's Content-Disposition header, otherwise from the URL.
    * @param fileIdentifier The identifier that was returned by upload
    * @return A URL the browser can fetch the file from directly (e.g. a signed URL or a same-origin path)
    */
