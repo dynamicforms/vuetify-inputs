@@ -75,9 +75,13 @@ jobs:
         if: github.event_name == 'pull_request' && matrix.node-version == 'lts/*'
 
   e2e:
-    name: End-to-end tests
+    name: End-to-end tests (${{ matrix.browser }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox]
 
     steps:
       - uses: actions/checkout@v7
@@ -91,10 +95,10 @@ jobs:
         run: npm ci
 
       - name: Install Playwright browsers
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install --with-deps ${{ matrix.browser }}
 
       - name: Run e2e tests
-        run: npm run test:e2e
+        run: npm run test:e2e -- --project=${{ matrix.browser }}
 
   # the required status check: fails when any other job of this workflow failed or was cancelled
   all-green:

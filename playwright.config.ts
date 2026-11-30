@@ -1,4 +1,4 @@
-import { defineConfig } from '@playwright/test';
+import { defineConfig, devices } from '@playwright/test';
 
 // Drives a real browser against the built docs site, which has no dev-server dependency pre-bundling delay.
 export default defineConfig({
@@ -13,4 +13,9 @@ export default defineConfig({
   use: {
     baseURL: 'http://localhost:4173',
   },
+  projects: [
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    // the select's focus and keyboard handling also in Firefox, whose order of focus events differs from Chromium's
+    { name: 'firefox', use: { ...devices['Desktop Firefox'] }, testMatch: 'select-interaction.spec.ts' },
+  ],
 });
