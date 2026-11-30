@@ -267,8 +267,9 @@ function toggleBubbleLink() {
   border-top: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
 }
 
-/* no space below the last block of the content, of a quote and of a nested list */
+/* no space below the last block (also a table in its resize wrapper), the last block of a quote and a nested list */
 .rtf-content > :last-child,
+.rtf-content > .tableWrapper:last-child > table,
 .rtf-content blockquote > :last-child,
 .rtf-content li :is(ul, ol) {
   margin-bottom: 0;
