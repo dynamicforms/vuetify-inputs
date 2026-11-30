@@ -36,6 +36,7 @@
     @click:clear="onClear"
     @blur="touched = true"
     @mousedown.capture="onMouseDown($event)"
+    @keydown.capture="onKeydownCapture($event)"
   >
     <template #chip="{ internalItem: item, index }">
       <v-chip
@@ -413,6 +414,17 @@ function onMouseDown(event: MouseEvent) {
     event.stopPropagation();
     event.preventDefault();
   }
+}
+
+// Without allowNull, Backspace and Delete on the search input do not reach the autocomplete while they would remove
+// the last choice: the only chip of a multiple select, or a single select's choice while no text is typed. The key
+// still edits the typed text.
+function onKeydownCapture(event: KeyboardEvent) {
+  if (allowNull.value || (event.key !== 'Backspace' && event.key !== 'Delete')) return;
+  const target = event.target;
+  if (!(target instanceof HTMLInputElement) || target.type === 'hidden') return;
+  if (chipCount() > 1 || (!multiple.value && target.value !== '')) return;
+  event.stopPropagation();
 }
 
 // a value set from outside the component: its choices are resolved and the select shows it

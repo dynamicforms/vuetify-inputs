@@ -431,6 +431,97 @@ describe('DfSelect', () => {
     });
   });
 
+  describe('removing the selection with the keyboard', () => {
+    const press = async (wrapper: ReturnType<typeof mountSelect>, ...keys: string[]) => {
+      for (const key of keys) {
+        await wrapper.find(SEARCH_INPUT).trigger('keydown', { key });
+        await flushPromises();
+      }
+    };
+
+    it.each(['Backspace', 'Delete'])('keeps the value of a single select without allowNull on %s', async (key) => {
+      const control = new Field<number | null>({ value: 2 });
+      const wrapper = mountAttached({ control, allowNull: false, choices: ALL_CHOICES });
+      await flushPromises();
+
+      await press(wrapper, key, key);
+
+      expect(control.value).toBe(2);
+      expect(chipTexts(wrapper)).toEqual(['Choice 2']);
+      wrapper.unmount();
+    });
+
+    it('keeps the value of a single taggable select without allowNull', async () => {
+      const control = new Field<string | null>({ value: 'a' });
+      const wrapper = mountAttached({ control, allowNull: false, allowTags: true, choices: [] });
+      await flushPromises();
+
+      await press(wrapper, 'Backspace', 'Delete');
+
+      expect(control.value).toBe('a');
+      wrapper.unmount();
+    });
+
+    it('empties a single select with allowNull on Backspace', async () => {
+      const control = new Field<number | null>({ value: 2 });
+      const wrapper = mountAttached({ control, choices: ALL_CHOICES });
+      await flushPromises();
+
+      await press(wrapper, 'Backspace');
+
+      expect(control.value).toBeNull();
+      wrapper.unmount();
+    });
+
+    it('keeps the last chip of a multiple select without allowNull', async () => {
+      const control = new Field<number[] | null>({ value: [1] });
+      const wrapper = mountAttached({ control, multiple: true, allowNull: false, choices: ALL_CHOICES });
+      await flushPromises();
+
+      await press(wrapper, 'Backspace', 'Backspace', 'Delete', 'Backspace');
+
+      expect(control.value).toEqual([1]);
+      expect(chipTexts(wrapper)).toEqual(['Choice 1']);
+      wrapper.unmount();
+    });
+
+    it('removes chips of a multiple select without allowNull down to the last one', async () => {
+      const control = new Field<number[] | null>({ value: [1, 2] });
+      const wrapper = mountAttached({ control, multiple: true, allowNull: false, choices: ALL_CHOICES });
+      await flushPromises();
+
+      await press(wrapper, 'Backspace', 'Backspace');
+      expect(control.value).toEqual([1]);
+
+      await press(wrapper, 'Backspace', 'Backspace', 'Delete');
+      expect(control.value).toEqual([1]);
+      expect(chipTexts(wrapper)).toEqual(['Choice 1']);
+      wrapper.unmount();
+    });
+
+    it('keeps the last tag of a multiple taggable select without allowNull', async () => {
+      const control = new Field<string[] | null>({ value: ['a'] });
+      const wrapper = mountAttached({ control, multiple: true, allowNull: false, allowTags: true, choices: [] });
+      await flushPromises();
+
+      await press(wrapper, 'Backspace', 'Backspace', 'Delete');
+
+      expect(control.value).toEqual(['a']);
+      wrapper.unmount();
+    });
+
+    it('removes the last chip of a multiple select with allowNull', async () => {
+      const control = new Field<number[] | null>({ value: [1] });
+      const wrapper = mountAttached({ control, multiple: true, choices: ALL_CHOICES });
+      await flushPromises();
+
+      await press(wrapper, 'Backspace', 'Backspace');
+
+      expect(control.value).toEqual([]);
+      wrapper.unmount();
+    });
+  });
+
   describe('with a disabled control', () => {
     it('selects no default while disabled nor once enabled', async () => {
       const control = new Field<number | null>({ value: null, access: 'disabled' });

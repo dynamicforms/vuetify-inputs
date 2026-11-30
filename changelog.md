@@ -65,6 +65,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   replaces the bound one, and typing the shown date or time again after text that is not read removes that text's
   error.
 - `DfFile`: the download button shows no native button border or background, and shows a focus outline.
+- `DfSelect` without `allowNull`: Backspace and Delete in the search input do not empty the selection. A single select
+  keeps its choice; a multiple select removes chips down to the last one, which stays. Backspace and Delete still edit
+  the typed text.
 
 ## [0.16.6] - 2026-11-28
 

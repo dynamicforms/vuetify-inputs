@@ -517,8 +517,6 @@ test.describe("select with fetchChoices", () => {
   test('with "Allow null" off, Backspace and Delete keep the last chip of a multiple select', async ({
     page,
   }) => {
-    // Finding (also under Vuetify 3): Backspace on the input removes the only chip although allowNull is false.
-    test.fail();
     await openLanguages(page);
     await ajaxCheckbox(page, "Multiple choice").check();
     await ajaxCheckbox(page, "Allow null").uncheck();
@@ -565,8 +563,6 @@ test.describe("single select without allowNull", () => {
   test("Backspace and Delete on the focused select keep its value", async ({
     page,
   }) => {
-    // Finding (also under Vuetify 3): Backspace on the empty input empties a single select although allowNull is false.
-    test.fail();
     await page.goto("/examples/df-input");
     const select = await rendered(typeSelect(page));
     await expect(chips(select)).toHaveText(["Text"]);
