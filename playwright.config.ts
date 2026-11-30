@@ -15,7 +15,8 @@ export default defineConfig({
   },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
-    // the select's focus and keyboard handling also in Firefox, whose order of focus events differs from Chromium's
-    { name: 'firefox', use: { ...devices['Desktop Firefox'] }, testMatch: 'select-interaction.spec.ts' },
+    // Firefox moves the focus before the microtasks of a key's handlers run; two workers, as the axe analysis of the
+    // a11y tests crashes Firefox pages under more
+    { name: 'firefox', use: { ...devices['Desktop Firefox'] }, workers: 2 },
   ],
 });

@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+
 import { type Page } from "@playwright/test";
 
 import { expect, test } from "./test";
@@ -183,7 +185,11 @@ test.describe("df-file", () => {
   }) => {
     const download = page.waitForEvent("download");
     await downloadButton(page).click();
-    expect((await download).suggestedFilename()).toMatch(/\.txt$/);
+    const downloaded = await download;
+    expect(downloaded.suggestedFilename()).toBe("existing-agreement.pdf");
+    expect(await readFile(await downloaded.path(), "utf8")).toContain(
+      `This is a mock download standing in for: ${INITIAL}`,
+    );
     await expect(boundValue(page)).toHaveText(INITIAL);
     await expect(storedName(page)).toHaveText(INITIAL);
 

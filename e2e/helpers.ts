@@ -52,7 +52,10 @@ export async function pasteFile(page: Page, target: Locator, file: TestFile) {
   const clipboardData = await fileTransfer(page, file);
   await target.evaluate((el, clipboardData) => {
     (el as HTMLElement).focus();
-    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+    // Firefox ignores the clipboardData option of the ClipboardEvent constructor
+    const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'clipboardData', { value: clipboardData });
+    el.dispatchEvent(event);
   }, clipboardData);
 }
 
@@ -63,7 +66,10 @@ export async function pasteData(target: Locator, type: string, data: string) {
       (el as HTMLElement).focus();
       const clipboardData = new DataTransfer();
       clipboardData.setData(type, data);
-      el.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+      // Firefox ignores the clipboardData option of the ClipboardEvent constructor
+      const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'clipboardData', { value: clipboardData });
+      el.dispatchEvent(event);
     },
     { type, data },
   );
