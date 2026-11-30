@@ -36,6 +36,19 @@
             <df-select :control="form.fields.track" :fetch-choices="fetchTracks" label="Track" />
           </v-col>
           <v-col cols="12" md="4">
+            <df-select :control="form.fields.ticket" :choices="tickets" :allow-null="false" label="Ticket" />
+          </v-col>
+          <v-col cols="12" md="8">
+            <df-select
+              :control="form.fields.topics"
+              :choices="topics"
+              :multiple="true"
+              :allow-tags="true"
+              :allow-null="false"
+              label="Topics"
+            />
+          </v-col>
+          <v-col cols="12" md="4">
             <df-date-time :control="form.fields.arrival" input-type="date" label="Arrival" />
           </v-col>
           <v-col cols="12" md="4">
@@ -122,6 +135,16 @@ const languages = [
   { id: 'it', text: 'Italian' },
   { id: 'sl', text: 'Slovenian' },
 ];
+const tickets = [
+  { id: 'standard', text: 'Standard' },
+  { id: 'student', text: 'Student' },
+  { id: 'speaker', text: 'Speaker' },
+];
+const topics = [
+  { id: 'vue', text: 'Vue' },
+  { id: 'typescript', text: 'TypeScript' },
+  { id: 'testing', text: 'Testing' },
+];
 const tracks: SelectChoice[] = [
   { id: 'web', text: 'Web' },
   { id: 'data', text: 'Data' },
@@ -171,6 +194,8 @@ const form = new Group({
   country: new Field({ value: null, validators: [new Validators.Required()] }),
   languages: new Field({ value: [] }),
   track: new Field({ value: null, validators: [new Validators.Required()] }),
+  ticket: new Field({ value: 'standard' }),
+  topics: new Field({ value: [] }),
   arrival: new Field({ value: null }),
   talkTime: new Field({ value: null }),
   dinner: new Field({ value: null }),
@@ -179,7 +204,7 @@ const form = new Group({
   badgeColor: new Field({ value: '#1976D2' }),
   cv: new Field({ value: null }),
   photo: new Field({ value: null }),
-  notes: new Field({ value: '<p>Vegetarian meals, please.</p>' }),
+  notes: new Field({ value: '<p>Vegetarian meals, please.</p><ul><li><p>No nuts</p></li></ul>' }),
   submit: new Action({ value: { name: 'submit', label: 'Register', defaultConfirm: true } }),
 });
 
