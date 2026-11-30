@@ -30,8 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   limited to `min` and `max`.
 - **Breaking:** `DfDateTime` with `input-type="date"` reads a bound value by its date part as written, in every
   browser zone and with any `timeZone`: `2026-07-15T23:30:00+02:00` shows 15 July also where that instant falls on
-  16 July. A bound value whose date is not `YYYY-MM-DD` or names a day that does not exist shows an empty field. The
-  value written is `YYYY-MM-DD`.
+  16 July. A bound value whose date is not `YYYY-MM-DD` or names a day that does not exist is not read (see Fixed).
+  The value written is `YYYY-MM-DD`.
 - `DfActions`: the breakpoint of the responsive render options is Vuetify 4's display breakpoint (with the default
   thresholds `sm` 600 px, `md` 840 px, `lg` 1145 px, `xl` 1545 px); `xxl` renders the `xl` options.
 - Buttons follow Material Design 3: their labels are not uppercase.
@@ -55,8 +55,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `DfRtfEditor` does not style the page's `body` when printing.
 - `DfDateTime`: a bound value that is not a date, or names a day or a time that does not exist (`2026-02-30`,
-  `25:00`), shows empty fields in every mode and zone; it is not shown as a following day, and datetime mode in the
-  browser's zone does not throw.
+  `25:00`), is not read, in every mode and zone: it is reported with `console.error` once per value, naming the
+  field, the value and the reason; the field holds the error `vuetify-inputs.invalid_date` or
+  `vuetify-inputs.invalid_time`, so a bound control is invalid at once; and the field shows the value as written. The
+  value is unchanged until the user edits it. Such a value is not shown as a following day, and datetime mode in the
+  browser's zone does not throw. In the browser's zone a datetime value is read in the same form as in the other
+  zones (`YYYY-MM-DD`, then `T` or a space and a time from `HH:mm`); `20260715` is not read.
 - `DfFile`: the download button shows no native button border or background, and shows a focus outline.
 
 ## [0.16.6] - 2026-11-28

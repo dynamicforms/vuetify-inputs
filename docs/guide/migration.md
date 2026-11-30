@@ -93,8 +93,9 @@ highlight and takes no dropped file.
 `DfDateTime` with `input-type="date"` no longer converts a bound value with a time and an offset to the browser's
 zone: it shows the date part as written. `2026-07-15T23:30:00+02:00` shows 15 July in every browser zone, also in
 `Asia/Tokyo`, where that instant falls on 16 July. `timeZone` (prop and setting) does not apply to date mode. A bound
-value whose date is not `YYYY-MM-DD` or names a day that does not exist shows an empty field. The value written once
-the user edits the date is `YYYY-MM-DD`, as before.
+value whose date is not `YYYY-MM-DD` or names a day that does not exist is
+[not read](#a-bound-value-that-is-not-read-makes-the-field-invalid). The value written once the user edits the date is
+`YYYY-MM-DD`, as before.
 
 An application that binds an instant to a date-mode field and wants its date in a zone converts it with
 [`dateInZone`](/examples/df-datetime#dateinzone) and binds the result:
@@ -103,6 +104,15 @@ An application that binds an instant to a date-mode field and wants its date in 
 const day = new Field({ value: dateInZone(record.departure) }); // the browser's zone
 const dayAtStop = new Field({ value: dateInZone(record.departure, 'Europe/Ljubljana') });
 ```
+
+### A bound value that is not read makes the field invalid
+
+`DfDateTime` no longer shows a following day for a bound value naming a day or a time that does not exist
+(`2026-02-30`, `25:00`), and datetime mode in the browser's zone no longer reads compact or partial ISO 8601 forms
+(`20260715`). Such a value, and any other value that is not a date, is
+[not read](/examples/df-datetime#a-bound-value-that-is-not-read) in every mode and zone: the field shows it as
+written, holds the error `vuetify-inputs.invalid_date` or `vuetify-inputs.invalid_time`, and the value is reported
+with `console.error`. A form whose record holds such a value is invalid until the value is corrected.
 
 ### Checklist for 0.17.0
 
@@ -117,6 +127,8 @@ const dayAtStop = new Field({ value: dateInZone(record.departure, 'Europe/Ljublj
    own icons must stay at 1.5em.
 8. Bind `dateInZone(value, timeZone)` to date-mode `DfDateTime` fields that hold an instant and must show its date in
    a zone.
+9. Check that values bound to `DfDateTime` are `YYYY-MM-DD` dates, ISO 8601 date-times or `HH:mm:ss` times that
+   exist; the console names each field whose value is not read.
 
 ## Upgrading to v0.16.0 (from v0.15.x)
 

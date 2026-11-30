@@ -124,8 +124,8 @@ The component accepts and outputs values in the following formats:
 - **date** mode: ISO 8601 date format (`YYYY-MM-DD`). A bound value is read by its date part as written, in every
   browser zone and with any `timeZone`: `2026-07-15T23:30:00+02:00` shows 15 July also in `Asia/Tokyo`, where that
   instant falls on 16 July. A bound value whose date is not `YYYY-MM-DD` or names a day that does not exist
-  (`2026-02-30`) shows an empty field. To show an instant as its date in a zone, convert it with
-  [`dateInZone`](#dateinzone) and bind the result.
+  (`2026-02-30`) is [not read](#a-bound-value-that-is-not-read). To show an instant as its date in a zone, convert it
+  with [`dateInZone`](#dateinzone) and bind the result.
 - **time** mode: 24-hour time format (`HH:mm:ss`). The time is read and written as given, also on a day the browser's
   zone changes its offset.
 
@@ -133,6 +133,31 @@ The component writes a value only when the user edits the date or the time. A da
 user's local time, in the zone `timeZone` names, or, with `'wall'`, by its date and time as written. A bound value is
 kept in the field as given, with its own offset (`Z` included), so displaying a record neither changes the field nor
 marks it as changed.
+
+### A bound value that is not read
+
+A bound value is read where its date is `YYYY-MM-DD` and names a day that exists, and its time, where it has one, is
+`HH:mm`, `HH:mm:ss` or `HH:mm:ss.sss`, optionally followed by an offset (`Z`, `+02:00`), and names a time that exists.
+The date and the time are separated by `T` or a space. In time mode the value is such a time. An empty string is an
+empty value.
+
+Any other value, such as `'not a date'`, `'20260715'`, `'2026-07-15Tfoo'`, `'2026-02-30'`, `'2026-13-01'` or
+`'2026-07-15T25:00:00+02:00'`, is not read, in every mode and with any `timeZone`:
+
+- it is reported with `console.error` once per bound value, naming the field by its label, or by the control's field
+  name where it has no label, the value and the reason: it is not a date (in time mode, not a time), the day does not
+  exist, or the time does not exist;
+- the field holds the error `vuetify-inputs.invalid_date`, or `vuetify-inputs.invalid_time` where the time is not
+  read, with origin `'application'`, as for [text that is not read](#text-that-is-not-read): a bound `control` holds
+  it in its `errors` and is invalid at once. The error is shown by the usual rules, once the field is touched. Date
+  mode reports `invalid_date` and time mode `invalid_time`;
+- the field shows the value as written: in datetime mode the date part and the time part each in its own field, or
+  the whole value in the date field where its date is not `YYYY-MM-DD`; in date and time modes the whole value.
+
+The value stays as it is until the user edits the date or the time. An edit that is read writes a value and removes
+the error; in datetime mode the part not edited keeps its date or time where that can be read, and takes the current
+date or time where it cannot. Binding a value that can be read removes the error; a value that cannot be read bound
+after it is reported again.
 
 ## Time zone
 
@@ -158,8 +183,8 @@ day and the time in that zone, whatever the browser's zone.
   - a bound value with an offset (`Z` included) or fractional seconds is shown by its date and time as written, without
     them: `2026-07-15T10:00:00+02:00` shows 10:00 in every zone; the value written once the user edits the date or the
     time has no offset;
-  - a bound value whose date is not `YYYY-MM-DD`, whose time does not start with `HH:mm`, or that names a day or a time
-    that does not exist (`2026-02-30`, `25:00`) shows an empty field.
+  - a bound value whose date is not `YYYY-MM-DD`, whose time is not `HH:mm`, or that names a day or a time that does
+    not exist (`2026-02-30`, `25:00`) is [not read](#a-bound-value-that-is-not-read).
 - An unknown name is reported with `console.warn`, once per name, and the browser's zone is used.
 
 ```vue
