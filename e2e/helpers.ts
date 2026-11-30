@@ -22,19 +22,35 @@ export async function openFileChooser(page: Page, selector: string) {
   return chooser;
 }
 
-// dispatches a drop of one file on `target`; the content is `base64` decoded, or `text`
-export async function dropFile(
-  page: Page,
-  target: Locator,
-  file: { name: string; type: string; base64?: string; text?: string },
-) {
-  const dataTransfer = await page.evaluateHandle(({ name, type, base64, text }) => {
+type TestFile = { name: string; type: string; base64?: string; text?: string };
+
+// a DataTransfer holding one file; the content is `base64` decoded, or `text`
+async function fileTransfer(page: Page, file: TestFile) {
+  return page.evaluateHandle(({ name, type, base64, text }) => {
     const content = base64 === undefined ? (text ?? '') : Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
     const dt = new DataTransfer();
     dt.items.add(new File([content], name, { type }));
     return dt;
   }, file);
-  await target.dispatchEvent('drop', { dataTransfer });
+}
+
+// dispatches a drag event of `type` carrying one file on `target`
+export async function dragFile(page: Page, target: Locator, type: 'dragenter' | 'dragover', file: TestFile) {
+  await target.dispatchEvent(type, { dataTransfer: await fileTransfer(page, file) });
+}
+
+// dispatches a drop of one file on `target`
+export async function dropFile(page: Page, target: Locator, file: TestFile) {
+  await target.dispatchEvent('drop', { dataTransfer: await fileTransfer(page, file) });
+}
+
+// focuses `target` and dispatches a paste whose clipboard holds one file
+export async function pasteFile(page: Page, target: Locator, file: TestFile) {
+  const clipboardData = await fileTransfer(page, file);
+  await target.evaluate((el, clipboardData) => {
+    (el as HTMLElement).focus();
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+  }, clipboardData);
 }
 
 // focuses `target` and dispatches a paste whose clipboard holds `data` as `type`

@@ -102,7 +102,7 @@ async function downloadFile() {
 }
 
 function handleFileChange(file: File | File[]): any {
-  // v-file-input's readonly blocks the file dialog but not a drop
+  // a read-only field uploads no file, whatever selects one on the input
   if (vuetifyBindings.value.readonly) {
     selectedFile.value = null;
     return;
@@ -121,13 +121,28 @@ function handleFileChange(file: File | File[]): any {
 .df-file-download-btn {
   display: inline-flex;
   align-items: center;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
   cursor: pointer;
   opacity: 0.7;
 }
 .df-file-download-btn:hover {
   opacity: 1;
 }
+.df-file-download-btn:focus-visible {
+  opacity: 1;
+  outline: 2px solid currentColor;
+  outline-offset: 1px;
+}
 
+/* the drag highlight covers the whole field, so the outline v-file-input draws on its own v-field is not shown */
+.df-input-wrapper .v-file-input .v-field {
+  outline: none;
+}
 .df-input-wrapper .v-file-input--dragging {
   outline: 2px dashed rgb(var(--v-theme-primary));
   outline-offset: -2px;
