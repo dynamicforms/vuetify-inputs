@@ -181,8 +181,6 @@ test.describe('df-input-group', () => {
   });
 
   test('ticked days survive a change of direction and variant made with the selects above', async ({ page }) => {
-    // fails while df-select loses its selection on blur: the direction becomes null and the group loses its layout
-    test.fail();
     await day(page, 'Tue').click();
     await chooseOption(page, page.locator('.input-group-demo .v-field').nth(2), 'column');
     await clickOutside(page);
@@ -512,8 +510,6 @@ test.describe('df-actions', () => {
   }
 
   test('a button size chosen in the select stays after the select loses focus', async ({ page }) => {
-    // fails while df-select loses its selection on blur: the demo's size becomes null and throws
-    test.fail();
     const errors = collectPageErrors(page);
     await chooseOption(page, page.locator('.v-field', { hasText: 'Button size' }), 'group small');
     await expect(action(page, 'Save')).toHaveClass(/v-btn--size-small/);

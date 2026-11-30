@@ -274,8 +274,6 @@ test.describe("multiple select with static choices", () => {
 });
 
 test.describe("single select bound to a required field", () => {
-  // Finding: under Vuetify 4 a single select without allowTags drops the chosen value when it loses focus.
-  test.fail();
 
   test("a country picked with the mouse stays after clicking elsewhere and re-opening the menu", async ({
     page,
@@ -407,8 +405,6 @@ test.describe("select with fetchChoices", () => {
   test("a single language picked from fetched choices stays after leaving and is replaced with the keyboard", async ({
     page,
   }) => {
-    // Finding: under Vuetify 4 a single select without allowTags drops the chosen value when it loses focus.
-    test.fail();
     await openLanguages(page);
     const select = languageSelect(page);
 
@@ -553,8 +549,6 @@ test.describe("single select without allowNull", () => {
   test("a picked input type stays after Tab and switches the demo input", async ({
     page,
   }) => {
-    // Finding: under Vuetify 4 a single select without allowTags drops the chosen value when it loses focus.
-    test.fail();
     await page.goto("/examples/df-input");
     const select = await rendered(typeSelect(page));
 
@@ -594,8 +588,6 @@ test.describe("single select with validators", () => {
   test("the required error shows once the user tabs away empty and is gone after a keyboard pick", async ({
     page,
   }) => {
-    // Finding: under Vuetify 4 a single select without allowTags drops the chosen value when it loses focus.
-    test.fail();
     await page.goto("/examples/validators");
     const select = await rendered(roleSelect(page));
 

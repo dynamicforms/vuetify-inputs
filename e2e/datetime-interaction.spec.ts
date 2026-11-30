@@ -432,10 +432,7 @@ test.describe('time zones', () => {
     await page.goto('/examples/df-datetime');
   });
 
-  // Finding: under Vuetify 4 a df-select loses its selection on blur, so the chosen zone falls back to the browser's
-  // as soon as the user moves on to the date-time field.
   test('in America/New_York the value is shown and written in New York time', async ({ page }) => {
-    test.fail();
     await chooseZone(page, TIME_ZONE, 'America/New_York');
     await expect(card(page, TIME_ZONE).locator('.v-autocomplete').first()).toContainText('America/New_York');
     await expectSettled(page, TIME_ZONE, ['2026-07-15', '17:30'], '2026-07-15T23:30:00+02:00');
@@ -449,9 +446,7 @@ test.describe('time zones', () => {
     await expectSettled(page, TIME_ZONE, ['2026-07-15', '17:30'], '2026-07-15T23:30:00+02:00');
   });
 
-  // Finding: df-select loses its selection on blur under Vuetify 4 (see above).
   test("with 'wall' a typed date is written without an offset", async ({ page }) => {
-    test.fail();
     await chooseZone(page, TIME_ZONE, "'wall'");
     await expect(card(page, TIME_ZONE).locator('.v-autocomplete').first()).toContainText("'wall'");
     await expectSettled(page, TIME_ZONE, ['2026-07-15', '23:30'], '2026-07-15T23:30:00+02:00');
@@ -474,9 +469,7 @@ test.describe('time zones', () => {
     await expectSettled(page, TIME_ZONE, ['2026-07-15', '08:00'], '2026-07-15T08:00:00+02:00');
   });
 
-  // Finding: df-select loses its selection on blur under Vuetify 4 (see above).
   test("dateInZone's date in the chosen zone stays after a click outside", async ({ page }) => {
-    test.fail();
     await chooseZone(page, DATE_MODE, 'Pacific/Kiritimati');
     await expect(card(page, DATE_MODE).locator('.v-autocomplete').first()).toContainText('Pacific/Kiritimati');
     await expectSettled(page, DATE_MODE, ['2026-07-15', '2026-07-16'], '2026-07-16');

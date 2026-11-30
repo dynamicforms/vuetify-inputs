@@ -122,10 +122,7 @@ test.describe('df-input of type text', () => {
     await expect(input(page, label)).toHaveValue('');
   });
 
-  // Finding: under Vuetify 4 df-select drops its selection when it loses focus, so the input type chosen in the demo
-  // falls back to none as the user clicks into the field, and the password is shown as plain text.
   test('a password field hides its text and keeps it after Tab', async ({ page }) => {
-    test.fail();
     await chooseOption(page, page.locator('.v-autocomplete', { hasText: 'Select Input Type' }), 'Password');
 
     await input(page, label).click();
