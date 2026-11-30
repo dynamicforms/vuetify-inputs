@@ -10,6 +10,8 @@ description: 'Install @dynamicforms/vuetify-inputs, set the app-wide density and
 npm install @dynamicforms/vuetify-inputs
 ```
 
+The components require Vuetify 4 (`vuetify` `^4.3.5`).
+
 In your main.ts
 
 ```typescript

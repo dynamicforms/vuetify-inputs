@@ -50,7 +50,7 @@ The strings the components add (`Date`, `Time`, `RemoveChoice`, `ClearField`, `N
 ## Contrast
 
 The contrast of labels, hints and messages comes from the Vuetify theme. `VLabel`, `VField` and `VMessages` set
-`opacity: var(--v-medium-emphasis-opacity)`, which Vuetify 3.13 sets to 0.60 in the light theme and 0.70 in the dark
+`opacity: var(--v-medium-emphasis-opacity)`, which Vuetify 4 sets to 0.60 in the light theme and 0.70 in the dark
 theme. At 0.60, label and hint text on white has a contrast of 4.29:1, below the 4.5:1 of WCAG 1.4.3; 0.62 reaches
 4.5:1. The variable applies to every Vuetify component of the application, so the library leaves it alone; the
 application sets it in its theme:
