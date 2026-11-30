@@ -88,19 +88,43 @@ describe('DfFile', () => {
     expect(wrapper.find('.df-file-download-btn').exists()).toBe(false);
   });
 
-  it('names the download after the last path segment of the file identifier', async () => {
-    comms.getDownloadUrl = vi.fn(async () => 'blob:mock-url');
+  async function downloadAttribute(url: string, identifier: string) {
+    comms.getDownloadUrl = vi.fn(async () => url);
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
-    const wrapper = mountFile({ modelValue: 'contracts/doc.pdf' });
+    try {
+      const wrapper = mountFile({ modelValue: identifier });
+      await wrapper.find('.df-file-download-btn').trigger('click');
+      await flushPromises();
+      const link = click.mock.contexts[0] as HTMLAnchorElement;
+      expect(link.getAttribute('href')).toBe(url);
+      return link.getAttribute('download');
+    } finally {
+      click.mockRestore();
+    }
+  }
 
-    await wrapper.find('.df-file-download-btn').trigger('click');
-    await flushPromises();
-
-    const link = click.mock.contexts[0] as HTMLAnchorElement;
-    expect(link.href).toBe('blob:mock-url');
-    expect(link.download).toBe('doc.pdf');
-    click.mockRestore();
+  it.each([
+    ['contracts/doc.pdf', 'doc.pdf'],
+    ['contracts/doc.pdf?v=2', 'doc.pdf'],
+    ['contracts/doc.pdf#page=3', 'doc.pdf'],
+    ['contracts/doc.pdf?a=b/c#x/y', 'doc.pdf'],
+    ['contracts/my%20report%C3%A9.pdf', 'my reporté.pdf'],
+    ['contracts/100%.pdf', '100%.pdf'],
+    ['contracts/', ''],
+  ])('names a blob URL download after the last path segment of %s', async (identifier, name) => {
+    expect(await downloadAttribute('blob:mock-url', identifier)).toBe(name);
   });
+
+  it('names a data URL download after the file identifier', async () => {
+    expect(await downloadAttribute('data:text/plain,hello', 'notes/readme.txt')).toBe('readme.txt');
+  });
+
+  it.each(['https://files.example.com/download/doc.pdf', '/api/files/3f2a/download'])(
+    'leaves the name of a download from %s to the browser',
+    async (url) => {
+      expect(await downloadAttribute(url, '3f2a9c1e-uuid')).toBe('');
+    },
+  );
 
   it('downloads the existing file through comms.getDownloadUrl', async () => {
     comms.getDownloadUrl = vi.fn(async () => 'blob:mock-url');
