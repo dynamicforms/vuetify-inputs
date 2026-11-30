@@ -11,6 +11,23 @@ const vuetifyComponentEntries = readdirSync(vuetifyComponentsDir, { withFileType
   .filter((entry) => entry.isDirectory())
   .map((entry) => `vuetify/components/${entry.name}`);
 
+// VitePress's page stylesheets, the ones postcssIsolateStyles scopes
+const pageStyles = [/vp-doc\.css/, /base\.css/];
+
+// joins each selector list of the page stylesheets without whitespace: postcssIsolateStyles inserts its prefix after
+// the whitespace that starts a selector on its own line, so `*,\n::before` would become `:not(...) ::before`, which
+// matches the pseudo-elements inside the demos as well
+const joinSelectorLists = {
+  postcssPlugin: 'join-selector-lists',
+  Once(root: { source?: { input: { file?: string } }; walkRules: (cb: (rule: any) => void) => void }) {
+    const file = root.source?.input.file;
+    if (!file || !pageStyles.some((re) => re.test(file))) return;
+    root.walkRules((rule) => {
+      if (rule.selector) rule.selector = rule.selectors.join(',');
+    });
+  },
+};
+
 export default defineConfig({
   title: 'DynamicForms Vuetify Inputs',
   description: 'Vuetify 4 fields that share one layout, so text fields, selects, checkboxes and date pickers align. Density and variant are set per app, section or field.',
@@ -108,6 +125,7 @@ export default defineConfig({
         // a demo renders as in an application: the page's styles (.vp-doc, not layered, and the base reset) do not
         // reach inside it or the overlays it opens
         plugins: [
+          joinSelectorLists,
           postcssIsolateStyles({
             prefix: ':not(:where(.demo-container, .demo-container *, .v-overlay-container, .v-overlay-container *))',
           }),
