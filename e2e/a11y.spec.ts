@@ -76,7 +76,7 @@ async function scan(page: Page): Promise<string[]> {
         const el = document.querySelector(sel);
         if (!el) return sel;
         const own = (e: Element) => {
-          const cls = [...e.classList].find((c) => !/\d/.test(c) && !c.includes('--'));
+          const cls = [...e.classList].find((c) => !/\d/.test(c) && !c.includes('--') && c !== 'df-component');
           const role = e.getAttribute('role');
           return `${e.tagName.toLowerCase()}${cls ? `.${cls}` : ''}${role ? `[role=${role}]` : ''}`;
         };
@@ -88,7 +88,7 @@ async function scan(page: Page): Promise<string[]> {
         } else {
           const classes = [...root.classList].filter((c) => !c.includes('--'));
           const kind =
-            classes.find((c) => /^df-/.test(c) && !/^df-(density|variant)/.test(c)) ??
+            classes.find((c) => /^df-/.test(c) && !/^df-(density|variant|component$)/.test(c)) ??
             classes.find((c) => /^v-/.test(c) && c !== 'v-input' && !/^v-locale/.test(c));
           const label = root.querySelector('.v-label')?.textContent?.trim().replace(/\s+/g, ' ');
           where = `${kind ?? own(root)}${label ? ` "${label}"` : ''}`;
