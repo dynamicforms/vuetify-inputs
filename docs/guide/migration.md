@@ -40,6 +40,16 @@ Vuetify's layer order ([Cascade layer](/examples/configuration#cascade-layer)):
 - Import `vuetify/styles` before `vuetify/components` and `vuetify/directives`. Otherwise Vuetify's component layer is
   declared before its core layer, and the core reset overrides component styles, e.g. the size of small buttons.
 
+### Content spacing of the RTF editor and markdown messages
+
+Vuetify 4 has no global reset of margins and paddings. The library sets the spacing of the content it renders itself:
+
+- `DfRtfEditor`: headings, paragraphs, lists, block quotes, code blocks, horizontal rules and tables have their own
+  margins; lists are indented inside the editing area and a block quote has a left border.
+- Markdown messages (labels, hints, errors): block elements have no margins; lists are indented by 1.5em.
+
+The application's unlayered rules for these elements (e.g. `p { margin: … }`) override this spacing.
+
 ### Number input corrects on blur
 
 `DfInput` with `input-type="number"` no longer writes a correction when the field is entered. A bound value outside

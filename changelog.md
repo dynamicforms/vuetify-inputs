@@ -30,6 +30,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `DfSelect`: the text of a single select's chip has the class `text-body-large`.
 - `DfFile`: the field is highlighted only while files are dragged over it, and the highlight clears when the drag
   leaves the field. A disabled or read-only field shows no highlight and takes no dropped file.
+- `DfRtfEditor`: the editor sets the spacing of its content: headings, paragraphs, lists, block quotes, code blocks,
+  horizontal rules and tables have their own margins, lists are indented inside the editing area, a block quote has a
+  left border and the last block has no bottom margin. The browser's default margins do not apply.
+- Markdown messages (labels, hints, errors): block elements have no margins and lists are indented by 1.5em.
 - `DfFile`, `DfImage`: drag and overlay backgrounds mix the theme colour with `color-mix()`, so they also work with a
   theme colour that has an alpha channel.
 

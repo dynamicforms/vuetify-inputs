@@ -238,8 +238,40 @@ function toggleBubbleLink() {
   outline: none;
 }
 
-.rtf-content p {
+/* the editor sets the spacing of its content; the application's base styles do not reach it */
+.rtf-content :is(h1, h2, h3, h4, h5, h6) {
+  margin: 0 0 0.5em;
+}
+
+.rtf-content :is(p, ul, ol, blockquote, pre, table) {
   margin: 0 0 1em;
+}
+
+.rtf-content :is(ul, ol) {
+  padding: 0 0 0 1.5em;
+}
+
+.rtf-content blockquote {
+  padding: 0 1.5em;
+  border-left: 5px solid rgba(var(--v-border-color), var(--v-border-opacity));
+}
+
+.rtf-content pre {
+  padding: 0.5em 0.75em;
+  overflow-x: auto;
+}
+
+.rtf-content hr {
+  margin: 1em 0;
+  border: 0;
+  border-top: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+}
+
+/* no space below the last block of the content, of a quote and of a nested list */
+.rtf-content > :last-child,
+.rtf-content blockquote > :last-child,
+.rtf-content li :is(ul, ol) {
+  margin-bottom: 0;
 }
 
 /* paragraphs inside list items and table cells have no margin */

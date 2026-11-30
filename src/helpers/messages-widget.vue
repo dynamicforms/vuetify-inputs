@@ -139,6 +139,15 @@ const render = () => {
 </script>
 
 <style>
+/* markdown blocks have no margins of their own; list items are indented */
+.df-messages-widget-markdown :is(p, h1, h2, h3, h4, h5, h6, ul, ol, dl, dd, blockquote, pre, figure, hr, table) {
+  margin: 0;
+}
+
+.df-messages-widget-markdown :is(ul, ol) {
+  padding-left: 1.5em;
+}
+
 /* no margins for markdown at the very top and very bottom; in a label, also for nested first and last children */
 .df-messages-widget-markdown > :first-child,
 .df-messages-widget-markdown > :last-child,
