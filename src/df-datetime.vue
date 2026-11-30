@@ -50,17 +50,14 @@
             selectText($event);
             slotProps.focus();
           "
-          @blur="
-            closeMenu(part.which);
-            commitPart(part.which);
-            slotProps.blur();
-          "
+          @blur="onPartBlur(part.which, $event, slotProps.blur)"
         >
           <template #default>
             <v-menu
               v-if="clientRendered"
               v-model="part.menuShown.value"
               :close-on-content-click="false"
+              :capture-focus="false"
               activator="parent"
               :activator-props="fieldMenuActivatorProps"
               :content-props="
@@ -264,6 +261,21 @@ function closeMenu(which: DateTimePart) {
   if (dropdown.value !== which) return;
   edits[which]?.cancel();
   dropdown.value = '';
+}
+
+// The focus stays in the field while its picker is open, and the menu does not capture it (`capture-focus`). A click
+// on a day of the date picker focuses the day's button; the focus returns to the field. Focus that moves to another
+// element closes the picker once it has arrived there: closed earlier, the menu returns the focus to the field.
+function onPartBlur(which: DateTimePart, event: FocusEvent, blur: () => void) {
+  const target = event.relatedTarget as HTMLElement | null;
+  if (target && document.getElementById(popupId(which))?.contains(target)) {
+    (event.target as HTMLElement).focus({ preventScroll: true });
+    return;
+  }
+  if (target) setTimeout(() => closeMenu(which));
+  else closeMenu(which);
+  commitPart(which);
+  blur();
 }
 
 const { viewChanged, saveOnDoubleClick } = usePickerDoubleClick();
