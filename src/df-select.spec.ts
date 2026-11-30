@@ -12,6 +12,9 @@ import { withPlugins } from '@/test-utils/plugins';
 
 const ALL_CHOICES: SelectChoice[] = [1, 2, 3, 4].map((id) => ({ id, text: `Choice ${id}` }));
 // A search returns at most this many choices, the way a paginated endpoint does: not every choice is loaded by one.
+// the search input; the select also renders a hidden input for each chosen value
+const SEARCH_INPUT = 'input:not([type="hidden"])';
+
 const PAGE_SIZE = 3;
 
 /**
@@ -250,7 +253,7 @@ describe('DfSelect', () => {
       mount(DfSelect, { props: { label: 'Select', ...props }, attrs, attachTo: document.body });
     // the text of the elements the input's aria-describedby names, in order
     const description = (wrapper: ReturnType<typeof mountSelect>) =>
-      (wrapper.find('input').attributes('aria-describedby') ?? '')
+      (wrapper.find(SEARCH_INPUT).attributes('aria-describedby') ?? '')
         .split(/\s+/)
         .filter(Boolean)
         .map((id) => document.getElementById(id)?.textContent?.trim());
@@ -275,7 +278,7 @@ describe('DfSelect', () => {
       const wrapper = mountWithAttrs({ modelValue: null, choices: ALL_CHOICES });
       await flushPromises();
 
-      expect(wrapper.find('input').attributes('aria-describedby')).toBeUndefined();
+      expect(wrapper.find(SEARCH_INPUT).attributes('aria-describedby')).toBeUndefined();
       wrapper.unmount();
     });
 
@@ -302,7 +305,7 @@ describe('DfSelect', () => {
       );
       await flushPromises();
 
-      const input = wrapper.find('input');
+      const input = wrapper.find(SEARCH_INPUT);
       expect(input.attributes('aria-description')).toBe('Stop search');
       expect(input.attributes('aria-keyshortcuts')).toBe('Alt+S');
       expect(wrapper.find('.v-input').attributes('aria-description')).toBeUndefined();
@@ -541,7 +544,7 @@ describe('DfSelect', () => {
       await flushPromises();
 
       expect(control.value).toEqual([2]);
-      expect(document.activeElement).toBe(wrapper.find('input').element);
+      expect(document.activeElement).toBe(wrapper.find(SEARCH_INPUT).element);
     });
 
     it('leaves other keys on a chip to the autocomplete', async () => {
