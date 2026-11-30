@@ -414,9 +414,8 @@ test('the toolbar of a disabled editor is disabled and edits nothing', async ({ 
   await expect(bound(page)).toHaveText(before);
 });
 
-// Finding: a click on the field label does not focus the editor. The floating label lies under the field's content
-// (`.df-sub-field`), which receives the click, so `focusFromLabel` never sees a target inside `.v-field-label`.
-test.fail('a click on the field label moves the focus into the editor', async ({ page }) => {
+// the floating label lies under the field's content, which receives the click
+test('a click on the field label moves the focus into the editor', async ({ page }) => {
   const box = await page.locator('.rtf-editor .v-field-label--floating').boundingBox();
   expect(box).not.toBeNull();
   await page.mouse.click(box!.x + box!.width / 2, box!.y + box!.height / 2);
