@@ -123,8 +123,9 @@ The component accepts and outputs values in the following formats:
   winter offset regardless of the date of editing. A zero offset is written as `Z`.
 - **date** mode: ISO 8601 date format (`YYYY-MM-DD`). A bound value is read by its date part as written, in every
   browser zone and with any `timeZone`: `2026-07-15T23:30:00+02:00` shows 15 July also in `Asia/Tokyo`, where that
-  instant falls on 16 July. A bound value whose date is not `YYYY-MM-DD` shows an empty field. To show an instant as
-  its date in a zone, convert it with [`dateInZone`](#dateinzone) and bind the result.
+  instant falls on 16 July. A bound value whose date is not `YYYY-MM-DD` or names a day that does not exist
+  (`2026-02-30`) shows an empty field. To show an instant as its date in a zone, convert it with
+  [`dateInZone`](#dateinzone) and bind the result.
 - **time** mode: 24-hour time format (`HH:mm:ss`). The time is read and written as given, also on a day the browser's
   zone changes its offset.
 
@@ -157,7 +158,8 @@ day and the time in that zone, whatever the browser's zone.
   - a bound value with an offset (`Z` included) or fractional seconds is shown by its date and time as written, without
     them: `2026-07-15T10:00:00+02:00` shows 10:00 in every zone; the value written once the user edits the date or the
     time has no offset;
-  - a bound value whose date is not `YYYY-MM-DD` or whose time does not start with `HH:mm` shows an empty field.
+  - a bound value whose date is not `YYYY-MM-DD`, whose time does not start with `HH:mm`, or that names a day or a time
+    that does not exist (`2026-02-30`, `25:00`) shows an empty field.
 - An unknown name is reported with `console.warn`, once per name, and the browser's zone is used.
 
 ```vue

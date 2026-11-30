@@ -93,8 +93,8 @@ highlight and takes no dropped file.
 `DfDateTime` with `input-type="date"` no longer converts a bound value with a time and an offset to the browser's
 zone: it shows the date part as written. `2026-07-15T23:30:00+02:00` shows 15 July in every browser zone, also in
 `Asia/Tokyo`, where that instant falls on 16 July. `timeZone` (prop and setting) does not apply to date mode. A bound
-value whose date is not `YYYY-MM-DD` shows an empty field. The value written once the user edits the date is
-`YYYY-MM-DD`, as before.
+value whose date is not `YYYY-MM-DD` or names a day that does not exist shows an empty field. The value written once
+the user edits the date is `YYYY-MM-DD`, as before.
 
 An application that binds an instant to a date-mode field and wants its date in a zone converts it with
 [`dateInZone`](/examples/df-datetime#dateinzone) and binds the result:
