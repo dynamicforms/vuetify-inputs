@@ -39,6 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `DfRtfEditor` does not style the page's `body` when printing.
 - `DfFile`: the download button shows no native button border or background, and shows a focus outline.
 
 ## [0.16.6] - 2026-11-28

@@ -223,12 +223,6 @@ function toggleBubbleLink() {
 </script>
 
 <style>
-@media print {
-  body {
-    margin: 0 !important;
-  }
-}
-
 .editor-container {
   font-family: v-bind(fontFamily);
   width: 100%;
