@@ -604,6 +604,14 @@ test.describe("single select without allowNull", () => {
       .filter({ has: page.getByText("Select Input Type", { exact: true }) })
       .first();
 
+  // the demo's text input, whose type is the select's bound value
+  const demoInput = (page: Page) =>
+    page
+      .locator(".v-input")
+      .filter({ has: page.getByText("Input Field", { exact: true }) })
+      .first()
+      .locator("input");
+
   test("a picked input type stays after Tab and switches the demo input", async ({
     page,
   }) => {
@@ -627,10 +635,37 @@ test.describe("single select without allowNull", () => {
     const select = await rendered(typeSelect(page));
     await expect(chips(select)).toHaveText(["Text"]);
 
-    await textInput(select).click();
+    const input = textInput(select);
+    const expectText = async () => {
+      await expect(chips(select)).toHaveText(["Text"]);
+      await expect(demoInput(page)).toHaveAttribute("type", "text");
+    };
+
+    await input.click();
     await page.keyboard.press("Backspace");
     await page.keyboard.press("Delete");
-    await expect(chips(select)).toHaveText(["Text"]);
+    await expectText();
+
+    await page.keyboard.press("Tab");
+    await expectLeft(select);
+    await expectText();
+    await page.keyboard.press("Shift+Tab");
+    await expect(input).toBeFocused();
+    await page.keyboard.press("Backspace");
+    await page.keyboard.press("Delete");
+    await expectText();
+
+    // typed search text deleted to empty, then one more Backspace
+    await page.keyboard.type("Em");
+    await expect(input).toHaveValue("Em");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.press("Backspace");
+    await expect(input).toHaveValue("");
+    await page.keyboard.press("Backspace");
+    await expectText();
+    await page.keyboard.press("Tab");
+    await expectLeft(select);
+    await expectText();
   });
 });
 
