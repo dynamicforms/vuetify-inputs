@@ -45,7 +45,7 @@ minimum query length:
 In addition to [common props from InputBase](./input-base), this component supports:
 
 | Prop | Type | Default | Description |
-|------|------|---------|-------------|
+| --- | --- | --- | --- |
 | choices | `SelectChoice[]` | `undefined` | Static list of choice options |
 | fetchChoices | `(query?: any, idValue?: any) => Promise<SelectChoice[]>` | `undefined` | Function to load choices dynamically |
 | multiple | `boolean` | `false` | Whether multiple selection is allowed |

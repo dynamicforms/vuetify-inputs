@@ -22,7 +22,7 @@
 In addition to [common props from InputBase](./input-base), this component requires:
 
 | Prop | Type | Default | Description |
-|------|------|---------|-------------|
+| --- | --- | --- | --- |
 | comms | `FileComms` | **Required** | Object with methods for file operations |
 | touchInterval | `number` | `undefined`: the plugin's `defaultTouchInterval`, else `60000` | Milliseconds between keep-alive touches. See [Configuration](/examples/configuration) for setting this application-wide instead |
 

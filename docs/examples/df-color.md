@@ -35,7 +35,7 @@ The menu is as wide as the picker, independent of the width of the field.
 In addition to [common props from InputBase](./input-base), this component supports:
 
 | Prop | Type | Default | Description |
-|------|------|---------|-------------|
+| --- | --- | --- | --- |
 | allowNull | `boolean` | `false` | Whether to allow null (empty) values |
 | alpha | `boolean` | `true` | Whether the colour has an alpha channel. `true`: the picker runs in `hexa` mode with the alpha slider. `false`: the picker runs in `hex` mode, offers only the `hex`, `rgb` and `hsl` modes, has no alpha slider, and the format check accepts only 3 or 6 hex digits |
 | normalize | `(value: string) => string` | `undefined` | Maps a valid colour to the value the component stores and shows (see [Normalising the colour](#normalising-the-colour)) |
@@ -69,7 +69,7 @@ the generic picker. When the menu opens, the palette marks the cell nearest to t
 `lightnessLevels` sets the lightness the palette offers, and the control under the palette that selects it:
 
 | `lightnessLevels` | Levels | Control |
-|-------------------|--------|---------|
+| --- | --- | --- |
 | `undefined` (default), an empty array, or a number that is not an integer of at least 1 | any lightness from 0 to 1 | a slider over a black-to-white gradient of the centre grey |
 | `1` | the single level 0.5 | none |
 | an integer `n` ≥ 2 | `n` levels evenly spaced from 0 to 1, both included (`6` → 0, 0.2, 0.4, 0.6, 0.8, 1) | see below |
@@ -154,7 +154,7 @@ This component emits the [common events of InputBase](./input-base#events).
 In addition:
 
 | Event | Payload | Description |
-|-------|---------|-------------|
+| --- | --- | --- |
 | preview | `string \| null` | While the picker is open: the pending colour, once when the picker opens and on every change in the picker; normalised when `normalize` is given. `null` when the picker closes, by OK, Cancel, a double-click or a click outside |
 
 ## Slots
@@ -164,7 +164,7 @@ In addition:
 Rendered in the menu above the picker. With `picker="none"` the picker is not rendered; OK and Cancel remain.
 
 | Slot prop | Type | Description |
-|-----------|------|-------------|
+| --- | --- | --- |
 | color | `string \| null` | Pending colour. Same value as the payload of the last `preview` event |
 | select | `(color: string) => void` | Sets the pending colour. Updates the picker and emits `preview`. The field value is unchanged until OK |
 | save | `() => void` | Writes the pending colour to the field and closes the menu. Same as OK |

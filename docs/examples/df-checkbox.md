@@ -20,7 +20,7 @@
 In addition to [common props from InputBase](./input-base), this component supports:
 
 | Prop | Type | Default | Description |
-|------|------|---------|-------------|
+| --- | --- | --- | --- |
 | allowNull | `boolean` | `false` | Whether to allow null (indeterminate) state |
 
 ## Events

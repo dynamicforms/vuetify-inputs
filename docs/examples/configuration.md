@@ -27,7 +27,7 @@ type is `DynamicFormsInputsOptions`, which is `VuetifyInputsSettings` (the defau
 flags.
 
 | Option | Type | Default | Description |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `registerComponents` | `boolean` | `false` | Registers this library's input components globally |
 | `registerVuetifyComponents` | `boolean` | `false` | Registers the Vuetify components the library's templates use |
 | `defaultDensity` | `FieldDensity` | unset, so `'default'` applies | Application-wide density for all fields |
@@ -54,7 +54,7 @@ With `registerComponents: true` the plugin registers each of the library's compo
 resolves those names in kebab-case as well, which is how the examples in this documentation write them:
 
 | Registered name | Written in a template as | Documentation |
-|---|---|---|
+| --- | --- | --- |
 | `DfActions` | `<df-actions>` | [df-actions](/examples/df-actions) |
 | `DfCheckbox` | `<df-checkbox>` | [df-checkbox](/examples/df-checkbox) |
 | `DfColor` | `<df-color>` | [df-color](/examples/df-color) |
@@ -166,7 +166,7 @@ A value provided or changed later does not apply to existing fields.
 ## Summary
 
 | Where | How | Applies to | Takes precedence over |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Component | `density` / `variant` prop | that one field | everything below |
 | Bound element | `density` / `variant` extended property | that one field | everything below |
 | Ancestor component | `provide('field-density' / 'field-variant', value)` | the subtree below it | plugin options |

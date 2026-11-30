@@ -19,7 +19,7 @@ so it uses the application's theme and this library's translated strings.
 In addition to [common props from InputBase](./input-base), this component supports:
 
 | Prop | Type | Default | Description |
-|------|------|---------|-------------|
+| --- | --- | --- | --- |
 | minHeight | `string` | `'7em'` | Minimum height of the editing area |
 | toolbarButtonSize | `VuetifyButtonSize` | `'small'` | Size of the toolbar buttons (Vuetify `v-btn` `size`) |
 | fontFamily | `string` | `'inherit'` | `font-family` of the editing area and its named block styles. The component loads no font of its own; pass a value here (and load the font itself, if needed) to use something other than the surrounding page's font |
@@ -75,7 +75,7 @@ every list item and cell. `<df-rtf-editor>`'s editing surface has this rule. See
 The editor's stylesheet styles several predefined content classes, applied from the toolbar's Style dropdown:
 
 | Style | Element | Class |
-|-------|---------|-------|
+| --- | --- | --- |
 | Article category | `h3` | `category` |
 | Title | `h2` | `document-title` |
 | Subtitle | `h3` | `document-subtitle` |

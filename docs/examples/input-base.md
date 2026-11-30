@@ -8,21 +8,21 @@ props every input takes, the `InputBase` component that hosts a control which is
 
 All input components inherit the following properties:
 
-| Property         | Type                          | Default        | Description                                                                                        |
-|------------------|-------------------------------|----------------|----------------------------------------------------------------------------------------------------|
-| control          | `FieldBase<T>`                | `undefined`    | [vue-forms](:vue-forms:) field object for state management integration                             |
-| modelValue       | `T`                           | `undefined`    | The field value (v-model) when used without control                                                |
-| label            | `RenderContentNonCallable \| Label` | `undefined`    | The label: a string, an `MdString`, an `HtmlString` or a `SimpleComponentDef`, or a `Label`, which adds an icon (see [Label](#label)) |
-| hint             | `string`                      | `undefined`    | Hint text displayed below the input field                                                          |
-| placeholder      | `string`                      | `undefined`    | Placeholder text displayed when the input is empty                                                 |
-| errors           | `ErrorInput[]`                | `undefined`    | The errors, used only without a control: content in any of the four forms or error descriptions (see [df-input-hint](/examples/df-input-hint#props)) |
-| enabled          | `boolean`                     | `undefined`    | The input is enabled unless the prop is `false` (used only without control)                        |
-| visibility       | `Visibility`                  | `undefined`    | `'full'`, `'invisible'`, `'hidden'` or `'suppress'`, see [Display Modes](#display-modes)           |
-| cssClass         | `string`                      | `undefined`    | Additional CSS classes                                                                             |
-| clearable        | `boolean`                     | `true`         | Whether the value can be cleared                                                                   |
-| passthroughAttrs | `Record<string, any>`         | `undefined`    | Additional attributes to pass through to the underlying Vuetify component                          |
-| variant          | `FieldVariant`                | `'underlined'` | Input field variant (outlined, filled, underlined, plain, solo, solo-inverted, solo-filled, inverted) |
-| density          | `FieldDensity`                | `'default'`    | Input field density (default, comfortable, compact, inline)                                        |
+| Property | Type | Default | Description |
+| --- | --- | --- | --- |
+| control | `FieldBase<T>` | `undefined` | [vue-forms](:vue-forms:) field object for state management integration |
+| modelValue | `T` | `undefined` | The field value (v-model) when used without control |
+| label | `RenderContentNonCallable \| Label` | `undefined` | The label: a string, an `MdString`, an `HtmlString` or a `SimpleComponentDef`, or a `Label`, which adds an icon (see [Label](#label)) |
+| hint | `string` | `undefined` | Hint text displayed below the input field |
+| placeholder | `string` | `undefined` | Placeholder text displayed when the input is empty |
+| errors | `ErrorInput[]` | `undefined` | The errors, used only without a control: content in any of the four forms or error descriptions (see [df-input-hint](/examples/df-input-hint#props)) |
+| enabled | `boolean` | `undefined` | The input is enabled unless the prop is `false` (used only without control) |
+| visibility | `Visibility` | `undefined` | `'full'`, `'invisible'`, `'hidden'` or `'suppress'`, see [Display Modes](#display-modes) |
+| cssClass | `string` | `undefined` | Additional CSS classes |
+| clearable | `boolean` | `true` | Whether the value can be cleared |
+| passthroughAttrs | `Record<string, any>` | `undefined` | Additional attributes to pass through to the underlying Vuetify component |
+| variant | `FieldVariant` | `'underlined'` | Input field variant (outlined, filled, underlined, plain, solo, solo-inverted, solo-filled, inverted) |
+| density | `FieldDensity` | `'default'` | Input field density (default, comfortable, compact, inline) |
 
 A prop that is left out is `undefined`, and [useInputBase()](#useinputbase) reads it as an empty string for the text
 props and as an empty array for `errors`. `clearable` is defaulted by `defaultBaseProps`, which every component
@@ -98,7 +98,7 @@ The order in which a field's density and variant are resolved is described under
 ## Events
 
 | Event | Arguments | Description |
-|-------|-----------|-------------|
+| --- | --- | --- |
 | update:modelValue | `value: T` | Triggered when the value changes. With a control bound, the argument is what the control holds after the write, which is not necessarily what was written |
 | click:clear | - | Triggered when the clear button is clicked |
 
@@ -136,7 +136,7 @@ while the component renders, so the error is thrown during rendering.
 The component reads the bound element's access with the containers above it applied, as an HTML control does:
 
 | `effectiveAccess` | Input | Drawn |
-|-------------------|-------|-------|
+| --- | --- | --- |
 | `'editable'` | accepted | enabled |
 | `'readonly'` | none | read-only: not greyed out, the text can be selected and copied |
 | `'disabled'`, `'disabled-null'` | none | disabled |
@@ -246,20 +246,20 @@ Each component binds a vue-forms element through the `control` prop or a value t
 ## The InputBase component
 
 `InputBase` is a component, exported from the package as `InputBase`. `df-date-time`, `df-file`, `df-image` and
-`df-rtf-editor` are built on it: it renders the Vuetify field (label, hint, error state, clear button, loader), and the component
-places its own control inside that field. The plugin's `registerComponents` option does not register it, so a template
-that uses it imports it.
+`df-rtf-editor` are built on it: it renders the Vuetify field (label, hint, error state, clear button, loader), and the
+component places its own control inside that field. The plugin's `registerComponents` option does not register it, so
+a template that uses it imports it.
 
 It takes every prop from the [table above](#common-properties-props), plus one of its own:
 
 | Prop | Type | Default | Description |
-|------|------|---------|-------------|
+| --- | --- | --- | --- |
 | loading | `boolean` | `undefined` | Puts the field in its loading state, which is what the `loader` slot reports as `isActive` |
 
 It emits `BaseEmits` plus one event of its own:
 
 | Event | Arguments | Description |
-|-------|-----------|-------------|
+| --- | --- | --- |
 | click:clear | - | The clear button was pressed. The button is rendered only while `clearable` is set, the value is not empty and the field accepts input. Focus moves to the element carrying the default slot's `props.id` before the event is emitted |
 | blur | - | The hosted control lost focus. `touched` is set to `true` before this is emitted, so a listener already reads the field as touched |
 
@@ -278,7 +278,7 @@ the `InputBase` element itself.
 ### Slots
 
 | Slot | Slot props | Description |
-|------|------------|-------------|
+| --- | --- | --- |
 | default | `props`, `isActive`, `isFocused`, `iconColor`, `controlRef`, `focus()`, `blur()` | The control that fills the field, wrapped in a full-width flex container whose styling neutralises the field's own overlay and outline. `props` holds the attributes for the control, see [Accessibility](#accessibility) |
 | loader | `color`, `isActive` | Replaces the field's default indeterminate progress bar. It renders whether or not `loading` is set, and `isActive` reports which it is |
 | prepend-inner | `isActive`, `isFocused`, `iconColor`, `controlRef`, `focus()`, `blur()` | Content inside the field, before the default slot. Rendered only when the slot is supplied |
@@ -305,7 +305,7 @@ What the library provides as a whole is on the [Accessibility](/guide/accessibil
 The default slot's `props` (`InputBaseControlProps`) are the attributes of the element the user operates:
 
 | Attribute | Value |
-|-----------|-------|
+| --- | --- |
 | id | The id the field label's `for` names |
 | class | `'v-field__input'` |
 | aria-labelledby | The id of the field label |
@@ -389,7 +389,7 @@ const { value, shownErrors } = useInputBase<string>(props, emits, () =>
 ### What it returns
 
 | Member | Type | Description |
-|--------|------|-------------|
+| --- | --- | --- |
 | value | `WritableComputedRef<T>` | The value. Reads from the control, or from `modelValue`, or from an internal ref when neither is given. Writing writes the control, keeps the internal ref in step and emits `update:modelValue` with the value the control ended up holding |
 | valid | `ComputedRef<boolean>` | `control.valid`, or `true` when there is no control |
 | errors | `ComputedRef<ValidationError[]>` | `control.errors`, or the `ValidationError` `toErrorDescription()` gives for each error of the `errors` prop, followed by the result of `componentErrors` |
@@ -416,7 +416,7 @@ value the field holds.
 ### vuetifyBindings
 
 | Key | Value |
-|-----|-------|
+| --- | --- |
 | name | `control.fieldName`, so the field's name inside its `Group`; `undefined` without a control |
 | class | The `cssClass` prop, else the bound element's `cssClass` extended property, `''` when neither is set |
 | density | The resolved density, with `inline` mapped to `default` - `inline` is carried by `densityClass` instead |

@@ -20,7 +20,7 @@ so a template, a `computed` or a `watchEffect` that reads it follows the reactiv
 translation function reads, such as the locale.
 
 | Key | English default | Where it is rendered |
-|-----|-----------------|-------------------|
+| --- | --- | --- |
 | `Cancel` | `Cancel` | The Cancel button of `<df-date-time>`'s and `<df-color>`'s pickers |
 | `Ok` | `OK` | The OK button of `<df-date-time>`'s and `<df-color>`'s pickers |
 | `ColorPalette` | `Colour palette` | `<df-color picker="hexagon">`, the accessible label of the palette |
@@ -218,7 +218,7 @@ const unreadDate = control.errors.some((error) => error.code === `${ERROR_NAMESP
 The errors this library raises itself:
 
 | Code | Params | English `detail` | Raised by |
-|------|--------|------------------|-----------|
+| --- | --- | --- | --- |
 | `vuetify-inputs.invalid_hex_color` | none | `Not a valid hex string.` | `<df-color>` without a `control` and with `alpha` (the default), for a value that is not 3, 4, 6 or 8 hex digits with an optional leading `#`, or an empty value without `allowNull` |
 | `vuetify-inputs.invalid_opaque_hex_color` | none | `Not a valid hex string without alpha.` | `<df-color>` without a `control` and with `alpha: false`, for a value that is not 3 or 6 hex digits with an optional leading `#`, or an empty value without `allowNull` |
 | `vuetify-inputs.invalid_date` | none | `Not a valid date.` | `<df-date-time>`, for typed text it cannot read as a date; its origin is `'application'` |

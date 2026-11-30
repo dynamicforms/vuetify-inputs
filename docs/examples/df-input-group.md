@@ -12,7 +12,7 @@ instead of a frame and its margins around each checkbox.
 ## Props
 
 | Prop | Type | Default | Description |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | control | `FieldBase` | | The bound element: a `Group` or `List` holding the children's elements, or a single field |
 | label | `RenderContentNonCallable \| Label` | | The group's label, floating like the label of a field with a value |
 | hint | `string` | | Shown in the message row while there is no error |
