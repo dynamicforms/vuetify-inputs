@@ -123,7 +123,7 @@ with `console.error`. A form whose record holds such a value is invalid until th
    library's rules.
 5. Add `Validators.MinValue` / `MaxValue` where a number field must hold a valid value before the user leaves it.
 6. Update tests that send a `dragover` without files to a `DfFile`.
-7. Install `vue-cached-icon` `^3.3.0`, and set `--cached-icon-size` / `--cached-icon-descent` where the application's
+7. Install `vue-cached-icon` `^3.3.1`, and set `--cached-icon-size` / `--cached-icon-descent` where the application's
    own icons must stay at 1.5em.
 8. Bind `dateInZone(value, timeZone)` to date-mode `DfDateTime` fields that hold an instant and must show its date in
    a zone.

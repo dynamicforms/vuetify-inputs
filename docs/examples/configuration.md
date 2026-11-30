@@ -130,7 +130,7 @@ declares `vuetify-components` before `vuetify-core`, and the core reset then ove
 
 ### Icon size
 
-The components draw their icons with `cached-icon` from `vue-cached-icon` (3.3 or newer), which sizes an icon by two
+The components draw their icons with `cached-icon` from `vue-cached-icon` (3.3.1 or newer), which sizes an icon by two
 inherited custom properties:
 
 | Property | Library value | `vue-cached-icon` default | Meaning |
