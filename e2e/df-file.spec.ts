@@ -67,3 +67,11 @@ test('a disabled field shows no highlight and takes no dropped file', async ({ p
   expect(await input.evaluate((el: HTMLInputElement) => el.files?.length ?? 0)).toBe(0);
   await expect(page.locator('.demo-container pre')).toHaveText('contracts/existing-agreement.pdf');
 });
+
+test('the download button shows no native button border or background', async ({ page }) => {
+  const button = page.locator('.df-file-download-btn');
+
+  await expect(button).toHaveCSS('border-top-style', 'none');
+  await expect(button).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(button).toHaveCSS('padding-top', '0px');
+});
