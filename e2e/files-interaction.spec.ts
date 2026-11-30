@@ -308,9 +308,9 @@ test.describe("df-image", () => {
     await expect(clearButton(page)).toBeVisible();
   });
 
-  test("Enter on the focused field and the replace button both replace the image", async ({
-    page,
-  }) => {
+  // one dialog per page: after a dialog opened with Enter, Firefox under Playwright now and then opens no further
+  // dialog for the input
+  test("Enter on the focused field replaces the image", async ({ page }) => {
     const initial = await boundValue(page).textContent();
     // the listener is in place before the key press: a dialog opened before Playwright intercepts it is lost
     const chooser = page.waitForEvent("filechooser");
@@ -318,11 +318,14 @@ test.describe("df-image", () => {
     await expect(fileInput(page)).toBeFocused();
     await page.keyboard.press("Enter");
     await (await chooser).setFiles(pngFile("by-keyboard.png"));
-    const byKeyboard = await expectNewUpload(page, initial);
+    await expectNewUpload(page, initial);
+  });
 
-    const replaceChooser = await openFileChooser(page, ".df-image-replace-btn");
-    await replaceChooser.setFiles(pngFile("by-button.png"));
-    await expectNewUpload(page, byKeyboard);
+  test("the replace button replaces the image", async ({ page }) => {
+    const initial = await boundValue(page).textContent();
+    const chooser = await openFileChooser(page, ".df-image-replace-btn");
+    await chooser.setFiles(pngFile("by-button.png"));
+    await expectNewUpload(page, initial);
   });
 
   test("a dropped non-image is rejected, a dropped and a pasted image replace the current one", async ({
