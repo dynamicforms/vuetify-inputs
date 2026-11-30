@@ -105,7 +105,7 @@ function setFocused(isFocused: boolean) {
 }
 .df-style-resetting .v-field__outline::before,
 .df-style-resetting .v-field__outline::after {
-  content: none !important;
+  content: none;
 }
 
 .df-sub-field {
