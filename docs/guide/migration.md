@@ -16,8 +16,8 @@ exists.
 
 The peer dependency is `vuetify` `^4.3.5` (which needs `vue` `^3.5`). Upgrade the application to Vuetify 4 following
 Vuetify's upgrade guide. What changes in Vuetify itself also changes the components: buttons are not uppercase
-(Material Design 3), the typography classes have MD3 names (`text-body-1` is `text-body-large`, `text-subtitle-1` is
-`text-title-medium`, `text-caption` is `text-body-small`), and the display breakpoints have new default thresholds.
+(Material Design 3), the typography classes have MD3 names (`text-body-1` and `text-subtitle-1` are
+`text-body-large`, `text-caption` is `text-body-small`), and the display breakpoints have new default thresholds.
 
 ### `@mdi/font` is no longer a peer dependency
 

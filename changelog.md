@@ -22,7 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   an application's own `v-autocomplete` and `v-file-input` are not styled by the library.
 - **Breaking:** `DfInput` with `input-type="number"`: a bound value outside `min` and `max`, or with more decimals than
   `precision`, is kept until the user leaves the field; on blur `v-number-input` writes it set to the nearest bound and
-  rounded to `precision`. Entering the field or pressing a step control does not write a correction.
+  rounded to `precision`. Entering the field does not write a correction; a step control writes the stepped value,
+  limited to `min` and `max`.
 - `DfActions`: the breakpoint of the responsive render options is Vuetify 4's display breakpoint (with the default
   thresholds `sm` 600 px, `md` 840 px, `lg` 1145 px, `xl` 1545 px); `xxl` renders the `xl` options.
 - Buttons follow Material Design 3: their labels are not uppercase.
