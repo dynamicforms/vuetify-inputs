@@ -261,11 +261,7 @@ test.describe('df-input of type number', () => {
     await expect(shownValue(page, 'Price')).toContainText('8');
   });
 
-  // Finding: under Vuetify 4 a value stepped to a whole number while the field has focus is shown with its decimals
-  // ("11.00"), so a digit typed at the end is refused by the precision; with Vuetify 3 the text is "11" and the digit
-  // is appended.
   test('a digit typed after stepping Price to a whole number is appended', async ({ page }) => {
-    test.fail();
     const price = input(page, 'Price');
     await price.click();
     await page.keyboard.press('ControlOrMeta+a');
@@ -278,6 +274,23 @@ test.describe('df-input of type number', () => {
     await page.keyboard.press('Tab');
 
     await expect(price).toHaveValue('115.00');
+  });
+
+  test('a digit typed after stepping Price with the increment button is appended', async ({ page }) => {
+    const price = input(page, 'Price');
+    await price.click();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.type('10.99');
+    await field(page, 'Price').getByTestId('increment').click();
+    await expect(price).toBeFocused();
+    await expect(price).toHaveValue('11');
+
+    await page.keyboard.press('End');
+    await page.keyboard.type('5');
+    await clickOutside(page);
+
+    await expect(price).toHaveValue('115.00');
+    await expect(shownValue(page, 'Price')).toContainText('115');
   });
 
   test('Amount takes both separators through typing, Tab and re-focus', async ({ page }) => {

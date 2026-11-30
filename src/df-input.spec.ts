@@ -112,6 +112,57 @@ describe('DfInput', () => {
       });
     });
 
+    describe('after a step while the field has focus', () => {
+      const stepUp = async (value: number, props: Record<string, any>) => {
+        const control = new Field<number | null>({ value });
+        const wrapper = mountNumber(control, props, { attach: true });
+        await flushPromises();
+        const input = wrapper.find('input').element as HTMLInputElement;
+        input.focus();
+        await flushPromises();
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }));
+        await flushPromises();
+        return { control, input, wrapper };
+      };
+
+      it.each([
+        { value: 10.99, props: { precision: 2, step: 0.01 }, text: '11', stepped: 11 },
+        { value: 10.5, props: { precision: 2, step: 0.5 }, text: '11', stepped: 11 },
+        { value: 10.25, props: { precision: 2, step: 0.25 }, text: '10.5', stepped: 10.5 },
+        { value: 1.25, props: { precision: 2, step: 0.5 }, text: '1.75', stepped: 1.75 },
+        {
+          value: 10.99,
+          props: { precision: 2, step: 0.01, passthroughAttrs: { minFractionDigits: 1 } },
+          text: '11.0',
+          stepped: 11,
+        },
+      ])('shows $value stepped with $props as "$text"', async ({ value, props, text, stepped }) => {
+        const { control, input, wrapper } = await stepUp(value, props);
+
+        expect(input.value).toBe(text);
+        expect(control.value).toBe(stepped);
+        wrapper.unmount();
+      });
+
+      it('appends a digit typed after the step and rounds it to precision on blur', async () => {
+        const { control, input, wrapper } = await stepUp(10.99, { precision: 2, step: 0.01 });
+        input.setSelectionRange(input.value.length, input.value.length);
+        if (
+          input.dispatchEvent(new InputEvent('beforeinput', { data: '5', inputType: 'insertText', cancelable: true }))
+        ) {
+          input.setRangeText('5', input.value.length, input.value.length, 'end');
+          input.dispatchEvent(new InputEvent('input', { data: '5', inputType: 'insertText' }));
+        }
+        await flushPromises();
+        expect(control.value).toBe(115);
+
+        input.blur();
+        await flushPromises();
+        expect(input.value).toBe('115.00');
+        wrapper.unmount();
+      });
+    });
+
     describe('with anyDecimalSeparator', () => {
       const vuetifyFor = (locale: string) => createVuetify({ components, directives, locale: { locale } });
 

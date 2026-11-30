@@ -6,6 +6,7 @@
     @focus.capture="onNumberFocus"
     @beforeinput.capture="onNumberBeforeInput"
     @paste.capture="onNumberPaste"
+    @change.capture="onNumberStep"
     @focusin="keepWholeSelection"
   >
     <component
@@ -106,6 +107,31 @@ async function keepWholeSelection(event: FocusEvent) {
   const { input } = state;
   const lost = input.value !== state.before && input.selectionStart === input.selectionEnd;
   if (state.whole && lost && document.activeElement === input) input.select();
+}
+
+// A step while the field has focus shows the stepped value with the decimals of the step or of the previous text
+// ("10.99" -> "11.00"), and precision refuses a digit typed after them. The trailing zeros beyond minFractionDigits are
+// trimmed as on focus. v-number-input reports a step with an untrusted change event.
+const minFractionDigits = computed<number>(() => {
+  const attrs = props.passthroughAttrs ?? {};
+  return Number(attrs.minFractionDigits ?? attrs['min-fraction-digits'] ?? 0);
+});
+
+async function onNumberStep(event: Event) {
+  const input = event.target;
+  if (!isNumber.value || event.isTrusted || !(input instanceof HTMLInputElement)) return;
+  await nextTick();
+  if (document.activeElement !== input) return;
+  const separatorAt = input.value.lastIndexOf(decimalSeparator.value);
+  if (separatorAt < 0) return;
+  const integer = input.value.slice(0, separatorAt);
+  let fraction = input.value.slice(separatorAt + decimalSeparator.value.length);
+  if (!/^\d*$/.test(fraction)) return;
+  while (fraction.length > minFractionDigits.value && fraction.endsWith('0')) fraction = fraction.slice(0, -1);
+  const trimmed = fraction ? `${integer}${decimalSeparator.value}${fraction}` : integer;
+  if (trimmed === input.value) return;
+  input.value = trimmed;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
 // With anyDecimalSeparator, a typed "." or "," is replaced by the decimal separator v-number-input uses, and pasted

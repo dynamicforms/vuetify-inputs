@@ -50,6 +50,11 @@ field. A value outside `min` and `max` is shown as it is, in Vuetify's error sta
 rounded to `precision` and in full while the field has focus. On blur `v-number-input` writes the value set to the
 nearest bound and rounded to `precision`.
 
+While the field has focus, its text has no trailing decimal zeros beyond `minFractionDigits` (set through
+`passthroughAttrs`): `v-number-input` trims them on focus, and `df-input` trims them after a step with the arrow keys or
+the step controls (`10.99` stepped by 0.01 shows `11`). A digit typed after the step is appended (`115`). On blur the
+text shows `precision` decimals again (`115.00`).
+
 ### Any decimal separator
 
 `v-number-input` accepts one decimal separator: its `decimalSeparator` prop (set through `passthroughAttrs`), or the
