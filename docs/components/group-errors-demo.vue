@@ -27,7 +27,7 @@
 
           <!-- The section is rendered by the visibility of the traveller group -->
           <v-card v-if="traveller.visibility !== 'suppress'" variant="outlined" class="pa-4 mt-2">
-            <div class="text-subtitle-1 mb-2">Second traveller</div>
+            <div class="text-body-large mb-2">Second traveller</div>
             <v-row>
               <v-col cols="12" md="6">
                 <df-input :control="traveller.fields.name" label="Full name" />
