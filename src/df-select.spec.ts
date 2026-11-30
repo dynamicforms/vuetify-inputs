@@ -337,6 +337,66 @@ describe('DfSelect', () => {
     });
   });
 
+  describe('leaving the field', () => {
+    const outside = () => {
+      const button = document.createElement('button');
+      document.body.appendChild(button);
+      return button;
+    };
+
+    // focuses the input, opens the menu, clicks the option with `text`, then moves the focus out of the field
+    async function pickAndLeave(wrapper: ReturnType<typeof mountSelect>, text: string) {
+      const input = wrapper.find(SEARCH_INPUT).element as HTMLInputElement;
+      input.focus();
+      await wrapper.find('.v-field').trigger('mousedown');
+      await flushPromises();
+      const option = Array.from(document.querySelectorAll<HTMLElement>('.v-overlay-container [role="option"]')).find(
+        (el) => el.textContent?.includes(text),
+      );
+      expect(option, `option ${text}`).toBeDefined();
+      option!.click();
+      await flushPromises();
+      const button = outside();
+      button.focus();
+      await flushPromises();
+      button.remove();
+    }
+
+    it.each([
+      { allowNull: true, multiple: false, allowTags: false },
+      { allowNull: false, multiple: false, allowTags: false },
+      { allowNull: true, multiple: true, allowTags: false },
+      { allowNull: false, multiple: true, allowTags: false },
+      { allowNull: true, multiple: false, allowTags: true },
+      { allowNull: false, multiple: false, allowTags: true },
+      { allowNull: true, multiple: true, allowTags: true },
+      { allowNull: false, multiple: true, allowTags: true },
+    ])('keeps the picked choice once the focus leaves the field (%o)', async (variant) => {
+      const control = new Field<any>({ value: variant.multiple ? [] : null });
+      const wrapper = mountAttached({ control, choices: ALL_CHOICES, ...variant });
+      await flushPromises();
+
+      await pickAndLeave(wrapper, 'Choice 2');
+
+      expect(control.value).toEqual(variant.multiple ? [2] : 2);
+      expect(chipTexts(wrapper)).toEqual(['Choice 2']);
+      wrapper.unmount();
+    });
+
+    it.each([false, true])('keeps the picked choice of a select with fetchChoices (multiple %s)', async (multiple) => {
+      const fetchChoices = vi.fn(async () => ALL_CHOICES);
+      const control = new Field<any>({ value: multiple ? [] : null });
+      const wrapper = mountAttached({ control, fetchChoices, multiple, allowNull: false });
+      await flushPromises();
+
+      await pickAndLeave(wrapper, 'Choice 3');
+
+      expect(control.value).toEqual(multiple ? [3] : 3);
+      expect(chipTexts(wrapper)).toEqual(['Choice 3']);
+      wrapper.unmount();
+    });
+  });
+
   describe('with allowNull false and multiple', () => {
     const closeButtons = (wrapper: ReturnType<typeof mountSelect>) =>
       wrapper.findAll('.v-chip').map((chip) => chip.find('.v-chip__close').exists());

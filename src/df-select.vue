@@ -29,7 +29,7 @@
     :hide-selected="false"
     :menu-props="{ maxHeight: '400', contentClass: 'df-component' }"
     :list-props="listProps"
-    :search="searchText"
+    :search="autocompleteSearch"
     v-bind="{ ...vuetifyBindings, ...inputAttrs(chipCount()) }"
     @update:search="onSearch"
     @update:model-value="onSelect"
@@ -299,6 +299,9 @@ const chosenText = computed(() =>
     .join(', '),
 );
 const searchText = ref<string | null>(null);
+// The search text passed to Vuetify, never null: a single autocomplete that loses focus with a null search text clears
+// its selection.
+const autocompleteSearch = computed(() => searchText.value ?? '');
 const fetchCounterGlobal = ref(0);
 const isMultiline = ref(false);
 // Number of query fetches in flight.
