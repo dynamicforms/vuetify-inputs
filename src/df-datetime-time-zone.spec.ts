@@ -449,6 +449,49 @@ describe('DfDateTime timeZone', () => {
         await typeAndLeave(wrapper.find('input'), '2026-11-01');
         expect(control.value).toBe('2026-11-01');
       });
+
+      it.each([
+        ['Asia/Tokyo', '2026-07-15T23:30:00+02:00', '2026-07-15'],
+        ['America/New_York', '2026-07-15T00:30:00+02:00', '2026-07-15'],
+        ['Pacific/Pago_Pago', '2026-07-15T05:00:00Z', '2026-07-15'],
+        ['Pacific/Kiritimati', '2026-07-15T23:00:00-05:00', '2026-07-15'],
+      ])(
+        'shows the date part of a value with an offset as written in date mode, with the browser in %s',
+        async (browser, value, shown) => {
+          vi.spyOn(console, 'warn').mockImplementation(() => {});
+          browserZone(browser);
+          const control = new Field<string | null>({ value });
+          const wrapper = mountDateTime({ control, inputType: 'date', timeZone });
+
+          await flushPromises();
+          expect(inputs(wrapper)).toEqual([shown]);
+          expect(control.value).toBe(value);
+          expect(control.isChanged).toBe(false);
+          await wrapper.find('input').trigger('click');
+          await flushPromises();
+          expect(pickerDay(wrapper.findComponent({ name: 'VDatePicker' }).props('modelValue'))).toBe(shown);
+        },
+      );
+
+      it('writes a date without an offset once a date with an offset is edited in date mode', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        browserZone('Asia/Tokyo');
+        const control = new Field<string | null>({ value: '2026-07-15T23:30:00+02:00' });
+        const wrapper = mountDateTime({ control, inputType: 'date', timeZone });
+
+        await typeAndLeave(wrapper.find('input'), '2026-07-20');
+        expect(control.value).toBe('2026-07-20');
+      });
+
+      it('shows an empty field for a value that is not a date in date mode', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const control = new Field<string | null>({ value: 'not a date' });
+        const wrapper = mountDateTime({ control, inputType: 'date', timeZone });
+
+        await flushPromises();
+        expect(inputs(wrapper)).toEqual(['']);
+        expect(control.value).toBe('not a date');
+      });
     },
   );
 });

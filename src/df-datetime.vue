@@ -189,10 +189,9 @@ const shownInputErrors = computed(() => [...(props.errors ?? []), ...inputErrors
 const { inputType, displayFormatDate, displayFormatTime } = toRefs(props);
 
 // The zone of the value's wall-clock time: 'wall' (no offset), an IANA name, or undefined for the browser's zone.
-// Time mode is always 'wall', date mode always the browser's zone.
+// Date and time modes are always 'wall': a date mode value is read by its date part as written.
 const zone = computed(() => {
-  if (inputType.value === 'time') return 'wall';
-  if (inputType.value === 'date') return undefined;
+  if (inputType.value !== 'datetime') return 'wall';
   const timeZone = props.timeZone ?? settings.timeZone;
   return timeZone == null || timeZone === 'wall' || isKnownTimeZone(timeZone) ? timeZone : undefined;
 });
