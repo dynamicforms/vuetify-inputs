@@ -395,12 +395,13 @@ test('a click into a disabled editor and typing leave its value as it was', asyn
 });
 
 test('focusing and leaving the editor without typing adds no empty paragraph to the value', async ({ page }) => {
+  await expect(content(page).locator(':scope > *').last()).toHaveJSProperty('tagName', 'UL');
+  await expect(bound(page)).toHaveText(/<\/ul>$/);
+  const before = await bound(page).innerText();
   await content(page).locator('li').last().click();
   await expect(content(page)).toBeFocused();
   await leaveField(page);
-  await expect(bound(page)).not.toContainText('</ul><p></p>', {
-    timeout: 2000,
-  });
+  await expect(bound(page)).toHaveText(before, { timeout: 2000 });
 });
 
 // a toolbar button focused with the keyboard or by script edits nothing in a disabled editor
