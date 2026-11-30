@@ -395,24 +395,73 @@ test('a click into a disabled editor and typing leave its value as it was', asyn
 });
 
 test('focusing and leaving the editor without typing adds no empty paragraph to the value', async ({ page }) => {
+  await expect(content(page).locator(':scope > *').last()).toHaveJSProperty('tagName', 'UL');
+  await expect(bound(page)).toHaveText(/<\/ul>$/);
+  const before = await bound(page).innerText();
   await content(page).locator('li').last().click();
   await expect(content(page)).toBeFocused();
   await leaveField(page);
-  await expect(bound(page)).not.toContainText('</ul><p></p>', {
-    timeout: 2000,
-  });
+  await expect(bound(page)).toHaveText(before, { timeout: 2000 });
 });
 
-// a toolbar button focused with the keyboard or by script edits nothing in a disabled editor
+// a click dispatched by script reaches a disabled button too
 test('the toolbar of a disabled editor is disabled and edits nothing', async ({ page }) => {
   const before = await bound(page).innerText();
   await page.locator('.demo-container .v-btn', { hasText: /disable editor/i }).click();
   await expect(content(page)).toHaveAttribute('contenteditable', 'false');
   await expect(page.locator('.rtf-toolbar')).toHaveClass(/rtf-toolbar--disabled/, { timeout: 2000 });
-  await toolbarButton(page, 'Horizontal line').focus();
-  await page.keyboard.press('Enter');
+  const buttons = page.locator('.rtf-toolbar button');
+  expect(await buttons.count()).toBeGreaterThan(20);
+  for (const button of await buttons.all()) await expect(button).toBeDisabled();
+  await toolbarButton(page, 'Horizontal line').dispatchEvent('click');
+  await toolbarButton(page, 'Select all').dispatchEvent('click');
+  await expect(content(page)).toHaveAttribute('contenteditable', 'false');
+  await expect(content(page).locator('hr')).toHaveCount(0);
+  expect(await page.evaluate(() => getSelection()?.toString())).not.toContain('And much more...');
   await expect(bound(page)).toHaveText(before);
 });
+
+test('the toolbar of a read-only editor edits nothing, and Select all selects the content', async ({ page }) => {
+  const before = await bound(page).innerText();
+  await page.locator('.demo-container .v-btn', { hasText: /make read-only/i }).click();
+  await expect(content(page)).toHaveAttribute('contenteditable', 'false');
+  const buttons = page.locator('.rtf-toolbar button');
+  for (const button of await buttons.all()) {
+    if ((await button.getAttribute('title')) === 'Select all') await expect(button).toBeEnabled();
+    else await expect(button).toBeDisabled();
+  }
+  await toolbarButton(page, 'Horizontal line').dispatchEvent('click');
+  await toolbarButton(page, 'Select all').click();
+  await expect.poll(() => page.evaluate(() => getSelection()?.toString() ?? '')).toContain('And much more...');
+  await expect.poll(() => page.evaluate(() => getSelection()?.toString() ?? '')).toContain('Welcome to RTF Editor');
+  await expect(content(page).locator('hr')).toHaveCount(0);
+  await leaveField(page);
+  await expect(bound(page)).toHaveText(before);
+
+  await page.locator('.demo-container .v-btn', { hasText: /make editable/i }).click();
+  await expect(content(page)).toHaveAttribute('contenteditable', 'true');
+  await expect(toolbarButton(page, 'Horizontal line')).toBeEnabled();
+});
+
+// the selection popup of a disabled or read-only editor is not shown: its buttons would edit the value
+for (const mode of ['disable editor', 'make read-only']) {
+  test(`a text selection in an editor after "${mode}" shows no selection popup`, async ({ page }) => {
+    const before = await bound(page).innerText();
+    await content(page).locator('p').first().click();
+    await selectText(page, 'rich text editor');
+    await expect(page.locator('.rtf-bubble-menu')).toBeVisible();
+
+    await page.locator('.demo-container .v-btn', { hasText: new RegExp(mode, 'i') }).click();
+    await expect(content(page)).toHaveAttribute('contenteditable', 'false');
+    await expect(page.locator('.rtf-bubble-menu')).toBeHidden();
+    await selectText(page, 'This is a');
+    await expect.poll(() => page.evaluate(() => getSelection()?.toString())).toBe('This is a');
+    // the popup shows 250 ms after the selection changes
+    await page.waitForTimeout(750);
+    await expect(page.locator('.rtf-bubble-menu')).toBeHidden();
+    await expect(bound(page)).toHaveText(before);
+  });
+}
 
 // the floating label lies under the field's content, which receives the click
 test('a click on the field label moves the focus into the editor', async ({ page }) => {

@@ -5,7 +5,8 @@
       :ref="setToolbar"
       :editor="editor"
       :button-size="toolbarButtonSize"
-      :disabled="readonly"
+      :readonly="!editable"
+      :disabled="disabled"
     />
     <editor-content v-if="clientRendered" class="editor-container__editor" :editor="editor" />
     <!-- on the server, and until it renders in the browser, the value's text -->
@@ -64,7 +65,10 @@ const props = withDefaults(
   defineProps<{
     modelValue?: string;
     minHeight?: string;
+    /** The content is not editable. */
     readonly?: boolean;
+    /** The content is not editable and the toolbar is disabled as a whole. */
+    disabled?: boolean;
     toolbarButtonSize?: VuetifyButtonSize;
     fontFamily?: string;
     /** Attributes of the editable element, such as its ARIA attributes; an undefined value sets none. */
@@ -74,6 +78,7 @@ const props = withDefaults(
     modelValue: '',
     minHeight: '7em',
     readonly: false,
+    disabled: false,
     toolbarButtonSize: 'small',
     fontFamily: 'inherit',
     contentAttributes: () => ({}),
@@ -113,9 +118,11 @@ watch(
 onBeforeUnmount(() => toolbarResizeObserver?.disconnect());
 
 // ProseMirror writes every attribute it is given, an undefined one as the text "undefined"
+const editable = computed(() => !props.readonly && !props.disabled);
+
 const editableAttributes = computed(() => {
   const attributes: Record<string, string> = { class: 'rtf-content', 'aria-multiline': 'true' };
-  if (props.readonly) attributes['aria-readonly'] = 'true';
+  if (!editable.value) attributes['aria-readonly'] = 'true';
   Object.entries(props.contentAttributes).forEach(([name, attrValue]) => {
     if (attrValue !== undefined) attributes[name] = attrValue;
   });
@@ -124,7 +131,7 @@ const editableAttributes = computed(() => {
 
 const editor = useEditor({
   content: props.modelValue,
-  editable: !props.readonly,
+  editable: editable.value,
   extensions: [
     StarterKit.configure({ link: false }),
     LinkWithDownload.configure({ openOnClick: false, autolink: true, defaultProtocol: 'https' }),
@@ -177,11 +184,8 @@ watch(
 
 // setEditable emits an `update` unless told not to: it would write the editor's serialisation of the value, which
 // differs from the value as written (`<b>` read back as `<strong>`), into the field the user has not edited
-watch(
-  () => props.readonly,
-  (readonly) => editor.value?.setEditable(!readonly, false),
-);
-watch(editor, (instance) => instance?.setEditable(!props.readonly, false));
+watch(editable, (value) => editor.value?.setEditable(value, false));
+watch(editor, (instance) => instance?.setEditable(editable.value, false));
 
 watch(editableAttributes, () => {
   const instance = editor.value;
@@ -208,18 +212,28 @@ const bubbleState = computed(() => {
   };
 });
 
-// not shown for a NodeSelection (image, table, rule): text formatting does not apply to a selected node
-function bubbleShouldShow({ state }: { state: { selection: { empty: boolean } } }) {
+// not shown in a read-only editor, nor for a NodeSelection (image, table, rule): text formatting does not apply to a
+// selected node
+function bubbleShouldShow({
+  editor: instance,
+  state,
+}: {
+  editor: { isEditable: boolean };
+  state: { selection: { empty: boolean } };
+}) {
+  if (!editable.value || !instance.isEditable) return false;
   return !state.selection.empty && !(state.selection instanceof NodeSelection);
 }
 
+// the bubble menu's buttons edit nothing while the editor is read-only
 function toggle(command: 'toggleBold' | 'toggleItalic' | 'toggleBulletList' | 'toggleOrderedList') {
-  editor.value?.chain().focus()[command]().run();
+  if (!editable.value || !editor.value?.isEditable) return;
+  editor.value.chain().focus()[command]().run();
 }
 
 function toggleBubbleLink() {
   const instance = editor.value;
-  if (!instance) return;
+  if (!instance || !editable.value || !instance.isEditable) return;
   if (instance.isActive('link')) {
     instance.chain().focus().unsetLink().run();
     return;
