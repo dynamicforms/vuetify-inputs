@@ -33,7 +33,6 @@
     v-bind="{ ...vuetifyBindings, ...inputAttrs(chipCount()) }"
     @update:search="onSearch"
     @update:model-value="onSelect"
-    @update:menu="onMenuToggle"
     @click:clear="onClear"
     @blur="touched = true"
     @mousedown.capture="onMouseDown($event)"
@@ -75,7 +74,7 @@
     </template>
 
     <template #item="{ props: prps, internalItem: item }">
-      <v-list-item v-choice-label="isRich(item.raw?.content)" v-bind="prps">
+      <v-list-item v-choice-label="isRich(item.raw?.content)" v-option-item="item" v-bind="prps">
         <template #prepend>
           <span v-if="item.raw?.icon" class="me-1">
             <cached-icon class="action-icon" :name="item.raw.icon" aria-hidden="true" />
@@ -118,7 +117,7 @@
 import { castArray, isEqual, unionBy } from 'lodash-es';
 import { computed, type Directive, nextTick, onBeforeUnmount, ref, toRefs, unref, useAttrs, useId, watch } from 'vue';
 import { CachedIcon } from 'vue-cached-icon';
-import { VAutocomplete, VCombobox } from 'vuetify/components';
+import { VAutocomplete, VCombobox, VDialogTransition } from 'vuetify/components';
 
 import { DfSelectProps } from './dynamicforms-component-props';
 import {
@@ -421,6 +420,7 @@ function onMouseDown(event: MouseEvent) {
 // the last choice: the only chip of a multiple select, or a single select's choice while no text is typed. The key
 // still edits the typed text.
 function onKeydownCapture(event: KeyboardEvent) {
+  if (onMenuKey(event, false)) return;
   if (allowNull.value || (event.key !== 'Backspace' && event.key !== 'Delete')) return;
   const target = event.target;
   if (!(target instanceof HTMLInputElement) || target.type === 'hidden') return;
@@ -460,71 +460,123 @@ const resizeObserver =
         observedWidth = width;
         checkMultiline();
       });
-// The element inside the field that takes the focus while the menu closes. Once the menu has left, Vuetify focuses the
-// input of a field that holds the focus; the focus goes back to that element.
-let menuClosing = false;
-let focusWhileClosing: HTMLElement | null = null;
-// A Tab pressed in the menu returns the focus to the input: the focus it moves within the field is not kept.
-let tabInMenu = false;
 
 function searchInput(): HTMLInputElement | null {
   const root: Element | undefined = dfSelectRef.value?.$el;
   return root instanceof Element ? root.querySelector<HTMLInputElement>('input:not([type="hidden"])') : null;
 }
 
-function onMenuKeydown(event: KeyboardEvent) {
-  if (event.key !== 'Tab') return;
-  tabInMenu = true;
-  setTimeout(() => {
-    tabInMenu = false;
+// Vuetify's item of every option element in the menu
+const optionItems = new WeakMap<Element, any>();
+const vOptionItem: Directive<HTMLElement, any> = {
+  mounted: (el, { value }) => optionItems.set(el, value),
+  updated: (el, { value }) => optionItems.set(el, value),
+};
+
+// the autocomplete's or combobox's exposed state
+interface SelectState {
+  menu: boolean;
+  isPristine: boolean;
+  filteredItems: any[];
+  select: (item: any, set?: boolean | null) => void;
+}
+
+function selectState(): SelectState | null {
+  return (dfSelectRef.value as unknown as SelectState | null) ?? null;
+}
+
+/**
+ * The option the keyboard highlights in the open menu: the focused option, else, while text is typed into the input,
+ * the first option, which Vuetify shows as active.
+ */
+function highlightedItem(state: SelectState, target: EventTarget | null): any {
+  if (target instanceof Element && target !== searchInput()) {
+    const option = target.closest('.v-list-item');
+    return option ? (optionItems.get(option) ?? null) : null;
+  }
+  if (state.isPristine) return null;
+  return state.filteredItems.find((item) => item.type === 'item' && !item.props?.disabled) ?? null;
+}
+
+function isChosen(item: any): boolean {
+  const shown = selected.value;
+  return Array.isArray(shown) ? shown.includes(item.value) : shown === item.value;
+}
+
+// closes the menu with the focus in the input; a combobox opens it again when a pick empties its search text
+function closeMenu(state: SelectState) {
+  searchInput()?.focus();
+  state.menu = false;
+  nextTick(() => {
+    state.menu = false;
   });
 }
 
-function onMenuToggle(open: boolean) {
-  menuClosing = !open;
-  focusWhileClosing = null;
-}
-
-// The input taking the focus while the menu closes is the user's move, unless it is Vuetify's after the menu has left,
-// which onMenuAfterLeave() sees before this microtask.
-function onFieldFocusin(event: FocusEvent) {
-  if (!menuClosing || tabInMenu || !(event.target instanceof HTMLElement)) return;
-  if (event.target === searchInput()) {
-    queueMicrotask(() => {
-      focusWhileClosing = null;
-    });
-  } else {
-    focusWhileClosing = event.target;
+/**
+ * Tab, Shift+Tab and Enter while the menu is open, from the input or from an option. Tab picks the highlighted option
+ * (a multiple select only adds it) and closes the menu; the focus stays in the input. Shift+Tab closes the menu without
+ * a pick. Enter toggles the highlighted option of a multiple select, and picks it and closes the menu of a single
+ * select. Returns whether the key was taken.
+ */
+function onMenuKey(event: KeyboardEvent, fromMenu: boolean): boolean {
+  const state = selectState();
+  if (!state?.menu || event.altKey || event.ctrlKey || event.metaKey) return false;
+  if (!fromMenu && event.target !== searchInput()) return false;
+  if (event.key === 'Tab') {
+    event.stopPropagation();
+    if (event.shiftKey) {
+      closeMenu(state);
+      return true;
+    }
+    event.preventDefault();
+    const item = highlightedItem(state, event.target);
+    if (item && !isChosen(item)) state.select(item, true);
+    closeMenu(state);
+    return true;
   }
+  if (event.key !== 'Enter' || event.shiftKey) return false;
+  const item = highlightedItem(state, event.target);
+  if (!item) return false;
+  event.preventDefault();
+  event.stopPropagation();
+  if (multiple.value) {
+    state.select(item, !isChosen(item));
+    if (fromMenu && event.currentTarget instanceof Element) focusOption(event.currentTarget, item.value);
+  } else {
+    if (!isChosen(item)) state.select(item, true);
+    closeMenu(state);
+  }
+  return true;
 }
 
-// runs after Vuetify's own afterLeave handler
-function onMenuAfterLeave() {
-  const target = focusWhileClosing;
-  menuClosing = false;
-  focusWhileClosing = null;
-  const root: Element | undefined = dfSelectRef.value?.$el;
-  if (!target?.isConnected || !(root instanceof Element) || !root.contains(target)) return;
-  if (document.activeElement === searchInput()) target.focus();
+// Focuses the option of `value` in `menu` once the menu shows the options for the emptied search text, if rendered.
+function focusOption(menu: Element, value: any) {
+  setTimeout(() => {
+    const options = menu.querySelectorAll('.v-list-item');
+    const option = Array.from(options).find((el) => optionItems.get(el)?.value === value);
+    if (option instanceof HTMLElement) option.focus();
+  });
 }
 
+function onMenuKeydownCapture(event: KeyboardEvent) {
+  onMenuKey(event, true);
+}
+
+// The menu leaves at once when it closes. Once it has left, Vuetify focuses the input of a field that holds the focus:
+// after a close transition, that would take the focus from an element the user reached in the meantime.
 const menuProps = {
   maxHeight: '400',
   contentClass: 'df-component',
-  contentProps: { onKeydownCapture: onMenuKeydown },
-  onAfterLeave: onMenuAfterLeave,
+  contentProps: { onKeydownCapture: onMenuKeydownCapture },
+  transition: { component: VDialogTransition, onLeave: (_el: Element, done: () => void) => done() },
 };
 
 watch(
   () => dfSelectRef.value?.$el as Element | undefined,
-  (el, oldEl) => {
+  (el) => {
     resizeObserver?.disconnect();
     observedWidth = 0;
-    if (oldEl instanceof Element) oldEl.removeEventListener('focusin', onFieldFocusin as EventListener);
-    if (el instanceof Element) {
-      resizeObserver?.observe(el);
-      el.addEventListener('focusin', onFieldFocusin as EventListener);
-    }
+    if (el instanceof Element) resizeObserver?.observe(el);
   },
 );
 onBeforeUnmount(() => {

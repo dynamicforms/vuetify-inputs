@@ -40,6 +40,24 @@ minimum query length:
   fetched for it
 - Choice text as plain text, markdown, HTML or a component
 
+## Keyboard
+
+While the menu is open, the highlighted option is the option focused with ArrowDown and ArrowUp or, while text is
+typed into the input, the first option that matches it. The menu closes without a transition.
+
+| Key | Single select | Multiple select |
+| --- | --- | --- |
+| Tab on a highlighted option | Picks it, closes the menu; the focus stays in the input | Adds it when it is not chosen (never removes it), closes the menu; the focus stays in the input |
+| Tab without a highlighted option | Closes the menu; the value is unchanged and the focus stays in the input | Same as single |
+| Enter on a highlighted option | Picks it, closes the menu; the focus stays in the input | Toggles it: adds it, or removes it when it is chosen (without `allowNull`, the last choice stays); the menu stays open, and an option focused with the arrow keys keeps the focus |
+| Shift+Tab | Closes the menu; the value is unchanged and the focus moves back | Same as single |
+| Escape | Closes the menu; the focus stays in the input | Same as single |
+
+With the menu closed, Tab and Shift+Tab move the focus to the next or previous element (the clear button, a chip's close
+button, the next field); focusing the input does not open the menu. ArrowDown and ArrowUp open it. The same keys apply
+with `allowTags` and with `fetchChoices`; with `allowTags`, Enter on typed text that no option matches adds it as a
+new value.
+
 ## Props
 
 In addition to [common props from InputBase](./input-base), this component supports:

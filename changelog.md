@@ -36,6 +36,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   thresholds `sm` 600 px, `md` 840 px, `lg` 1145 px, `xl` 1545 px); `xxl` renders the `xl` options.
 - Buttons follow Material Design 3: their labels are not uppercase.
 - `DfSelect`: the text of a single select's chip has the class `text-body-large`.
+- `DfSelect`: keys while the menu is open. The highlighted option is the option focused with the arrow keys or, while
+  text is typed, the first match. Tab picks the highlighted option (a multiple select adds it and never removes it),
+  closes the menu and keeps the focus in the input; Tab without a highlighted option only closes the menu, and does not
+  pick the first option. Enter picks the highlighted option and closes the menu of a single select; in a multiple
+  select it toggles the option and the menu stays open. Shift+Tab closes the menu without a pick and moves the focus
+  back. With the menu closed, Tab and Shift+Tab move the focus.
 - `DfFile`: the field is highlighted only while files are dragged over it, and the highlight clears when the drag
   leaves the field. A disabled or read-only field shows no highlight and takes no dropped file.
 - `DfRtfEditor`: the editor sets the spacing of its content: headings, paragraphs, lists, block quotes, code blocks,
@@ -78,8 +84,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the typed text.
 - `DfSelect` with `multiple` and without `allowNull`: a click, Enter or Space on the menu option of the last chosen
   choice keeps the choice; the value and the chip stay.
-- `DfSelect`: the focus stays on the clear button or a chip's close button that Tab or Shift+Tab reaches while the
-  menu closes. It moved back to the input once the menu's close transition ended.
+- `DfSelect`: the menu closes without a transition. The clear button or a chip's close button that Tab or Shift+Tab
+  reaches right after the menu closes keeps the focus; it moved back to the input once the close transition ended.
 
 ## [0.16.6] - 2026-11-28
 
