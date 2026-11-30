@@ -159,7 +159,7 @@ test('a user fills in, corrects and submits a form with every component', async 
   expected.age = 12;
 
   // the donation replaces its default, is stepped with ArrowUp and the step control, and a typed fraction is appended
-  // to the stepped whole number; it shows two decimals after Tab
+  // to the stepped whole number; once the user leaves, it shows the two decimals of its precision
   const donation = textInput(page, 'Donation');
   await expect(donation).toBeFocused();
   await page.keyboard.press('ControlOrMeta+A');
@@ -172,11 +172,11 @@ test('a user fills in, corrects and submits a form with every component', async 
   await field(page, 'Donation').getByTestId('increment').click();
   await expect(donation).toHaveValue('27');
   await page.keyboard.press('End');
-  await page.keyboard.type('.25');
-  await expect(donation).toHaveValue('27.25');
+  await page.keyboard.type('.5');
+  await expect(donation).toHaveValue('27.5');
   await page.keyboard.press('Tab');
-  await expect(donation).toHaveValue('27.25');
-  expected.fee = 27.25;
+  await expect(donation).toHaveValue('27.50');
+  expected.fee = 27.5;
 
   // two lines of bio
   await expect(textInput(page, 'Short bio')).toBeFocused();
@@ -413,7 +413,7 @@ test('a user fills in, corrects and submits a form with every component', async 
   await expect(dateTimeInput(page, 'Talk time Time')).toHaveValue(shownDates[1]);
   await expect(dateTimeInput(page, 'Dinner Date')).toHaveValue(shownDates[2]);
   await expect(dateTimeInput(page, 'Dinner Time')).toHaveValue(shownDates[3]);
-  await expect(textInput(page, 'Donation')).toHaveValue('27.25');
+  await expect(textInput(page, 'Donation')).toHaveValue('27.50');
   await expect(badgeColour).toHaveValue(picked);
   await expect(form(page).locator('.v-input--error')).toHaveCount(0);
 
