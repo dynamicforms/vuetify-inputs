@@ -61,6 +61,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   value is unchanged until the user edits it. Such a value is not shown as a following day, and datetime mode in the
   browser's zone does not throw. In the browser's zone a datetime value is read in the same form as in the other
   zones (`YYYY-MM-DD`, then `T` or a space and a time from `HH:mm`); `20260715` is not read.
+- `DfDateTime`: the errors `vuetify-inputs.invalid_date` and `vuetify-inputs.invalid_time` move to a control that
+  replaces the bound one, and typing the shown date or time again after text that is not read removes that text's
+  error.
 - `DfFile`: the download button shows no native button border or background, and shows a focus outline.
 
 ## [0.16.6] - 2026-11-28

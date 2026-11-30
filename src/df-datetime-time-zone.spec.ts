@@ -687,6 +687,60 @@ describe('DfDateTime timeZone', () => {
           expect(error).not.toHaveBeenCalled();
           expect(control.errors).toEqual([]);
         });
+
+        it('does not read an offset beyond 23:59', async () => {
+          const { control, error, wrapper } = mountUnreadable('2026-07-15T10:00:00+99:99', { timeZone });
+
+          await flushPromises();
+          expect(inputs(wrapper)).toEqual(['2026-07-15', '10:00:00+99:99']);
+          expect(errorCodes(control)).toEqual(['vuetify-inputs.invalid_time']);
+          expect(error).toHaveBeenCalledWith(
+            'DfDateTime "When" cannot read its value "2026-07-15T10:00:00+99:99": it is not a date.',
+          );
+        });
+
+        it.each([['datetime'], ['date'], ['time']])(
+          'reports a bound value that is not a string in %s mode as not read',
+          async (inputType) => {
+            browserZone(browser);
+            const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+            const control = new Field<any>({ value: 20260715 });
+            const wrapper = mountDateTime({ control, inputType, timeZone });
+
+            await flushPromises();
+            expect(inputs(wrapper)[0]).toBe('20260715');
+            expect(errorCodes(control)).toEqual([`vuetify-inputs.invalid_${inputType === 'time' ? 'time' : 'date'}`]);
+            expect(error).toHaveBeenCalledTimes(1);
+          },
+        );
+
+        it('moves the error to a control that replaces the bound one', async () => {
+          const { control, wrapper } = mountUnreadable('2026-02-30T10:00:00', { timeZone });
+          await flushPromises();
+          const next = new Field<string | null>({ value: '2026-02-31T10:00:00' });
+
+          await wrapper.setProps({ control: next });
+          await flushPromises();
+          expect(control.errors).toEqual([]);
+          expect(errorCodes(next)).toEqual(['vuetify-inputs.invalid_date']);
+
+          await wrapper.setProps({ control: new Field<string | null>({ value: '2026-07-15T10:00:00' }) });
+          await flushPromises();
+          expect(next.errors).toEqual([]);
+        });
+      });
+
+      it('removes the error of typed text that is not a date once the shown text is typed again', async () => {
+        browserZone(browser);
+        const control = new Field<string | null>({ value: '2026-07-15T10:00:00' });
+        const wrapper = mountDateTime({ control, timeZone: 'wall' });
+
+        await typeDate(wrapper, 'not a date');
+        expect(errorCodes(control)).toEqual(['vuetify-inputs.invalid_date']);
+
+        await typeDate(wrapper, '2026-07-15');
+        expect(control.errors).toEqual([]);
+        expect(control.value).toBe('2026-07-15T10:00:00');
       });
 
       it('names the field by its name where it has no label', async () => {

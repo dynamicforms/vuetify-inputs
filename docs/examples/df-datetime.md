@@ -97,9 +97,9 @@ to 49 years after the current one, the year date-fns `parse()` reads for `yy`. A
 ### Text that is not read
 
 Text that is not read stays in the field and the value is left as it is. The field holds an error of code
-`vuetify-inputs.invalid_date` or `vuetify-inputs.invalid_time` with origin `'application'` until its text is read
-or the value changes: a bound `control` holds the error in its `errors` and is invalid, and a field without a
-`control` shows it.
+`vuetify-inputs.invalid_date` or `vuetify-inputs.invalid_time` with origin `'application'` until its text is read,
+the text shown for the value is typed again, or the value changes: a bound `control` holds the error in its
+`errors` and is invalid, and a field without a `control` shows it.
 
 ## Props
 
@@ -137,9 +137,9 @@ marks it as changed.
 ### A bound value that is not read
 
 A bound value is read where its date is `YYYY-MM-DD` and names a day that exists, and its time, where it has one, is
-`HH:mm`, `HH:mm:ss` or `HH:mm:ss.sss`, optionally followed by an offset (`Z`, `+02:00`), and names a time that exists.
-The date and the time are separated by `T` or a space. In time mode the value is such a time. An empty string is an
-empty value.
+`HH:mm`, `HH:mm:ss` or `HH:mm:ss.sss`, optionally followed by an offset from `-23:59` to `+23:59` (`Z`, `+02:00`), and
+names a time that exists. The date and the time are separated by `T` or a space. In time mode the value is such a time.
+An empty string is an empty value; a value that is not a string, such as a `Date`, is not a date.
 
 Any other value, such as `'not a date'`, `'20260715'`, `'2026-07-15Tfoo'`, `'2026-02-30'`, `'2026-13-01'` or
 `'2026-07-15T25:00:00+02:00'`, is not read, in every mode and with any `timeZone`:
@@ -150,7 +150,8 @@ Any other value, such as `'not a date'`, `'20260715'`, `'2026-07-15Tfoo'`, `'202
 - the field holds the error `vuetify-inputs.invalid_date`, or `vuetify-inputs.invalid_time` where the time is not
   read, with origin `'application'`, as for [text that is not read](#text-that-is-not-read): a bound `control` holds
   it in its `errors` and is invalid at once. The error is shown by the usual rules, once the field is touched. Date
-  mode reports `invalid_date` and time mode `invalid_time`;
+  mode reports `invalid_date` and time mode `invalid_time`. A control that replaces the bound one takes the error
+  over;
 - the field shows the value as written: in datetime mode the date part and the time part each in its own field, or
   the whole value in the date field where its date is not `YYYY-MM-DD`; in date and time modes the whole value.
 

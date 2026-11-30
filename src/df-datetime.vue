@@ -324,7 +324,7 @@ function isExistingNaive(naive: string) {
 }
 
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
-const timePattern = /^\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}(?::?\d{2})?)?$/i;
+const timePattern = /^\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-](?:[01]\d|2[0-3])(?::?[0-5]\d)?)?$/i;
 // whether a `YYYY-MM-DD` date names a day that exists
 const isExistingDay = (date: string) => datePattern.test(date) && isExistingNaive(`${date}T00:00:00`);
 // `HH:mm:ss` of a time that is in ISO form and exists, null for any other text
@@ -348,6 +348,12 @@ function unreadableValue(value: string, reason: string, part: DateTimePart, date
   if (mode === 'datetime') return { reason, part, date, time };
   return { reason, part: mode, date: mode === 'date' ? value : '', time: mode === 'time' ? value : '' };
 }
+
+// a bound value that is not a date, or in time mode not a time
+const notReadable = (value: string) =>
+  unref(inputType) === 'time'
+    ? unreadableValue(value, 'it is not a time', 'time')
+    : unreadableValue(value, 'it is not a date', 'date');
 
 // why a bound value cannot be read, null where its form and the day and time it names are those of a value
 function unreadableOf(value: string): Unreadable | null {
@@ -417,12 +423,14 @@ let reportedValue: string | null = null;
 // Reading the field's value only sets what the control shows: the field keeps the string it holds until the user edits
 // the date or the time. parseISO reads a date without a time as local midnight, where the Date constructor reads it as
 // UTC midnight and shows the previous day west of Greenwich.
-function readValue(bound: string | null) {
-  const problem = bound ? unreadableOf(bound) : null;
-  valueISOFull.value = bound && !problem ? naiveOfValue(bound) : null;
-  // a value in that form that still cannot be read (its offset, say) is not a date
+function readValue(boundValue: unknown) {
+  // a bound value that is not a string (a Date, a number) is not a date
+  const bound = boundValue == null || boundValue === '' ? null : String(boundValue);
+  const unreadableForm = bound && (typeof boundValue === 'string' ? unreadableOf(bound) : notReadable(bound));
+  valueISOFull.value = bound && !unreadableForm ? naiveOfValue(bound) : null;
   const unread = bound && valueISOFull.value == null;
-  unreadable.value = problem ?? (unread ? unreadableValue(bound, 'it is not a date', 'date') : null);
+  // a value in that form that still cannot be read is not a date
+  unreadable.value = unreadableForm || (unread ? notReadable(bound) : null);
   if (unreadable.value && bound !== reportedValue) {
     const name = vuetifyBindings.value.label || vuetifyBindings.value.name;
     const field = name ? `DfDateTime "${name}"` : 'DfDateTime';
@@ -610,12 +618,18 @@ function showValue() {
 }
 watch([dateDisplay, timeDisplay, unreadable], showValue, { immediate: true });
 
+// a control that is replaced gives up the errors to the control that replaces it
 watch(
-  [dateInvalid, timeInvalid],
-  ([date, time]) => {
-    if (!props.control) return;
-    setInputError(props.control, invalidDateError.code, date ? invalidDateError : null);
-    setInputError(props.control, invalidTimeError.code, time ? invalidTimeError : null);
+  [dateInvalid, timeInvalid, () => props.control],
+  ([date, time, control], previous) => {
+    const previousControl = previous?.[2];
+    if (previousControl && previousControl !== control) {
+      setInputError(previousControl, invalidDateError.code, null);
+      setInputError(previousControl, invalidTimeError.code, null);
+    }
+    if (!control) return;
+    setInputError(control, invalidDateError.code, date ? invalidDateError : null);
+    setInputError(control, invalidTimeError.code, time ? invalidTimeError : null);
   },
   { immediate: true },
 );
@@ -640,7 +654,12 @@ const partInvalid = { date: dateInvalid, time: timeInvalid };
 
 function commitPart(which: DateTimePart) {
   const text = partText[which];
-  if (vuetifyBindings.value.readonly || text.value === shownText(which)) return;
+  if (vuetifyBindings.value.readonly) return;
+  // the text shown for the value, typed again after text that is not read, removes that text's error
+  if (text.value === shownText(which)) {
+    partInvalid[which].value = unreadable.value?.part === which;
+    return;
+  }
   if (!text.value.trim()) {
     clearFromText();
     return;
