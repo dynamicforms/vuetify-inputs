@@ -8,6 +8,68 @@ exists.
 
 <!-- New releases go directly below this comment, above the previous one, as `## Upgrading to vX.Y.Z (from vA.B.x)`. -->
 
+## Upgrading to v0.17.0 (from v0.16.x)
+
+0.17.0 runs on Vuetify 4 only. There is a [checklist](#checklist-for-0-17-0) at the end of this section.
+
+### Vuetify 4 is required
+
+The peer dependency is `vuetify` `^4.3.5` (which needs `vue` `^3.5`). Upgrade the application to Vuetify 4 following
+Vuetify's upgrade guide. What changes in Vuetify itself also changes the components: buttons are not uppercase
+(Material Design 3), the typography classes have MD3 names (`text-body-1` is `text-body-large`, `text-subtitle-1` is
+`text-title-medium`, `text-caption` is `text-body-small`), and the display breakpoints have new default thresholds.
+
+### `@mdi/font` is no longer a peer dependency
+
+The components draw their own icons with `cached-icon`, including the RTF toolbar's dropdown and upload buttons. The
+application installs `@mdi/font` only if its own code or its Vuetify icon set uses the MDI font. Vuetify's internal
+icons and the aliases `$delete` and `$clear` still resolve through the application's Vuetify icon set.
+
+### The styles are in a cascade layer
+
+The stylesheet puts every rule into the cascade layer `vuetify-overrides.dynamicforms-vuetify-inputs` and declares
+Vuetify's layer order ([Cascade layer](/examples/configuration#cascade-layer)):
+
+- The application's unlayered styles and Vuetify's utility classes now override the library's rules on df components.
+  An application rule that sets, for example, `margin` on `p` or `.v-btn` now also applies inside df components;
+  scope such rules if the components must keep their layout.
+- The library's rules no longer carry `!important`, except `.df-sr-only` and `--v-textarea-control-height`. An
+  application rule that only needed `!important` to beat the library no longer needs it.
+- The single-chip offset of a select and the label rules of a file input apply only to df components. An application
+  that relied on them for its own `v-autocomplete` or `v-file-input` sets them itself.
+- Import `vuetify/styles` before `vuetify/components` and `vuetify/directives`. Otherwise Vuetify's component layer is
+  declared before its core layer, and the core reset overrides component styles, e.g. the size of small buttons.
+
+### Number input corrects on blur
+
+`DfInput` with `input-type="number"` no longer writes a correction when the field is entered. A bound value outside
+`min` and `max`, or with more decimals than `precision`, stays unchanged (`isChanged` is `false`) after the field is
+focused; `v-number-input` writes it set to the nearest bound and rounded to `precision` when the user leaves the
+field. An application that needs a valid value before that adds `Validators.MinValue` / `MaxValue` to the field or
+corrects the value itself.
+
+### `DfActions` breakpoints
+
+The breakpoint of the responsive render options is Vuetify's display breakpoint, so it follows Vuetify 4's thresholds:
+`sm` from 600 px, `md` from 840 px, `lg` from 1145 px, `xl` from 1545 px; `xxl` renders the `xl` options. An
+application that wants other widths sets `display.thresholds` in `createVuetify`.
+
+### `DfFile` drag highlight
+
+`DfFile` highlights a drag only when it carries files (`dataTransfer.types` includes `Files`). Code or tests that send
+a `dragover` without files no longer get the class `v-file-input--dragging`. A disabled or read-only field shows no
+highlight and takes no dropped file.
+
+### Checklist for 0.17.0
+
+1. Upgrade the application to Vuetify 4 (`vuetify` `^4.3.5`, `vue` `^3.5`).
+2. Install `@mdi/font` only where the application itself uses the MDI font.
+3. Import `vuetify/styles` before Vuetify's components and directives.
+4. Check screens whose own CSS styles elements inside df components, and remove `!important` that only fought the
+   library's rules.
+5. Add `Validators.MinValue` / `MaxValue` where a number field must hold a valid value before the user leaves it.
+6. Update tests that send a `dragover` without files to a `DfFile`.
+
 ## Upgrading to v0.16.0 (from v0.15.x)
 
 ### `helpText` is removed

@@ -23,6 +23,10 @@ app.use(vuetify);
 app.use(DynamicFormsInputs);
 ```
 
+The library's styles are in the cascade layer `vuetify-overrides.dynamicforms-vuetify-inputs`: they override
+Vuetify's component styles, and Vuetify's utility classes and the application's unlayered styles override them. Import
+`vuetify/styles` before Vuetify's components ([The stylesheet](/examples/configuration#the-stylesheet)).
+
 [Configuration](/examples/configuration) describes the plugin options, among them the global registration of the
 components and of the Vuetify components they use, and the `VuetifyComponents` export.
 

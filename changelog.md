@@ -5,6 +5,41 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.17.0] - 2026-11-30
+
+### Changed
+
+- **Breaking:** the peer dependency is `vuetify` `^4.3.5`; Vuetify 3 is not supported.
+- **Breaking:** the peer dependency `@mdi/font` is removed. The components' own icons go through `cached-icon`; the
+  RTF toolbar's heading, style and image upload buttons draw theirs with `cached-icon` instead of the MDI font.
+  The aliases `$delete` and `$clear` resolve through the application's Vuetify icon set.
+- **Breaking:** the library's styles are in the cascade layer `vuetify-overrides.dynamicforms-vuetify-inputs`, and the
+  stylesheet declares Vuetify's layer order (`vuetify-core, vuetify-components, vuetify-overrides, vuetify-utilities,
+  vuetify-final`). The library's rules override Vuetify's component styles; Vuetify's utility classes and the
+  application's unlayered styles override the library's rules, also on df components. The rules carry no `!important`
+  except those of `.df-sr-only` and `--v-textarea-control-height`.
+- **Breaking:** the single-chip offset of a select and the label rules of a file input apply only to df components;
+  an application's own `v-autocomplete` and `v-file-input` are not styled by the library.
+- **Breaking:** `DfInput` with `input-type="number"`: a bound value outside `min` and `max`, or with more decimals than
+  `precision`, is kept until the user leaves the field; on blur `v-number-input` writes it set to the nearest bound and
+  rounded to `precision`. Entering the field or pressing a step control does not write a correction.
+- `DfActions`: the breakpoint of the responsive render options is Vuetify 4's display breakpoint (with the default
+  thresholds `sm` 600 px, `md` 840 px, `lg` 1145 px, `xl` 1545 px); `xxl` renders the `xl` options.
+- Buttons follow Material Design 3: their labels are not uppercase.
+- `DfSelect`: the text of a single select's chip has the class `text-body-large`.
+- `DfFile`: the field is highlighted only while files are dragged over it, and the highlight clears when the drag
+  leaves the field. A disabled or read-only field shows no highlight and takes no dropped file.
+- `DfFile`, `DfImage`: drag and overlay backgrounds mix the theme colour with `color-mix()`, so they also work with a
+  theme colour that has an alpha channel.
+
+### Added
+
+- `DfFile`: a file pasted into the focused field is uploaded.
+
+### Fixed
+
+- `DfFile`: the download button shows no native button border or background, and shows a focus outline.
+
 ## [0.16.6] - 2026-11-28
 
 ### Added

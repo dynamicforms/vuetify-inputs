@@ -112,6 +112,23 @@ The stylesheet is a single file with every style the components need beyond Vuet
 - the components' own styles: the `df-actions` button group, the multi-row select, label layout, the cached-icon
   wrapper, and the RTF editor's toolbar and content area, styled to follow the application's Vuetify theme.
 
+### Cascade layer
+
+Every rule of the stylesheet is in the cascade layer `vuetify-overrides.dynamicforms-vuetify-inputs`, a sub-layer of
+Vuetify's `vuetify-overrides`. The stylesheet starts with Vuetify's layer order:
+
+```css
+@layer vuetify-core, vuetify-components, vuetify-overrides, vuetify-utilities, vuetify-final;
+```
+
+The order is therefore the same whether the stylesheet loads before or after Vuetify's. The library's rules override
+Vuetify's component styles (`vuetify-components`) whatever their specificity. Vuetify's utility classes
+(`vuetify-utilities`, e.g. `w-50`, `text-body-large`) and the application's unlayered styles override the library's
+rules, also on a df component. Import `vuetify/styles` before `vuetify/components`: a component stylesheet loaded first
+declares `vuetify-components` before `vuetify-core`, and the core reset then overrides component styles.
+
+The `.cached-icon-wrapper` rule (font size and bottom margin) applies to every `cached-icon` of the application.
+
 Each component puts its resolved density on its root element as `df-density-default`, `df-density-comfortable`,
 `df-density-compact` or `df-density-inline`, and the rules above select by those classes. Without the import, fields
 render unaligned and `inline` density renders like `default`.
