@@ -146,6 +146,6 @@ function handleFileChange(file: File | File[]): any {
 .df-input-wrapper .v-file-input--dragging {
   outline: 2px dashed rgb(var(--v-theme-primary));
   outline-offset: -2px;
-  background-color: rgba(var(--v-theme-primary), 0.08);
+  background-color: color-mix(in srgb, rgb(var(--v-theme-primary)) 8%, transparent);
 }
 </style>
