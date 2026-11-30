@@ -31,13 +31,13 @@
     :list-props="listProps"
     :search="searchText"
     v-bind="{ ...vuetifyBindings, ...inputAttrs(chipCount()) }"
-    @update:search="(query: any) => queryOptions(query, undefined)"
+    @update:search="onSearch"
     @update:model-value="onSelect"
     @click:clear="onClear"
     @blur="touched = true"
     @mousedown.capture="onMouseDown($event)"
   >
-    <template #chip="{ item, index }">
+    <template #chip="{ internalItem: item, index }">
       <v-chip
         :key="item.value"
         label
@@ -50,7 +50,7 @@
         <template #prepend>
           <cached-icon v-if="item.raw?.icon" class="me-1" :name="item.raw.icon" aria-hidden="true" />
         </template>
-        <span :id="chipTextId(index)" :class="{ 'text-body-1': !multiple }">
+        <span :id="chipTextId(index)" :class="{ 'text-body-large': !multiple }">
           <messages-widget v-if="isRich(item.raw?.content)" :message="[choiceRenderable(item.raw.content)]" />
           <template v-else>{{ item.title }}</template>
         </span>
@@ -72,7 +72,7 @@
       <df-label :data="labelData" />
     </template>
 
-    <template #item="{ props: prps, item }">
+    <template #item="{ props: prps, internalItem: item }">
       <v-list-item v-choice-label="isRich(item.raw?.content)" v-bind="prps">
         <template #prepend>
           <span v-if="item.raw?.icon" class="me-1">
@@ -470,6 +470,13 @@ watch(
     if (inBrowser) queryOptions(searchText.value, undefined, true);
   },
 );
+
+// The search text the select reports. One that equals the current search text is no new query: Vuetify reports an
+// empty search text on mount and after a selection, and null and '' are both no search text.
+function onSearch(query: any) {
+  if (String(query ?? '') === String(searchText.value ?? '')) return;
+  queryOptions(query, undefined);
+}
 
 function resetQuery() {
   if (searchText.value != null && searchText.value.length > 0) {
