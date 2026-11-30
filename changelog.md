@@ -60,8 +60,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `DfRtfEditor` writes the value only when the user edits the content. A click into the editor, also a disabled one,
   wrote the value with an empty paragraph (`<p></p>`) added after a document that ends with a list or another block
   that is not a paragraph.
-- `DfRtfEditor`: the whole toolbar is disabled and dimmed while the field is disabled or read-only. Its buttons stayed
-  enabled, and a toolbar button operated with the keyboard edited the value of a disabled field.
+- `DfRtfEditor`: the toolbar's buttons are disabled while the field is read-only, all but Select all, which selects the
+  content for copying; while the field is disabled, the whole toolbar is disabled and dimmed. The buttons stayed
+  enabled, and a toolbar button operated with the keyboard edited the value of a disabled field. A read-only or
+  disabled editor shows no selection popup, whose buttons edited the value.
 - `DfRtfEditor`: a click on the floating field label moves the focus into the editor.
 - `DfDateTime`: a bound value that is not a date, or names a day or a time that does not exist (`2026-02-30`,
   `25:00`), is not read, in every mode and zone: it is reported with `console.error` once per value, naming the

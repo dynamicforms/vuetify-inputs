@@ -1,15 +1,16 @@
 <template>
-  <div class="rtf-toolbar" :class="{ 'rtf-toolbar--disabled': !editable }">
+  <div class="rtf-toolbar" :class="{ 'rtf-toolbar--disabled': disabled }">
     <df-actions :actions="undoRedoActions" v-bind="dfActionsProps" show-as-group="grouped-no-borders" />
 
     <v-divider vertical inset class="mx-1" />
 
     <v-btn
       v-bind="toolbarButtonProps"
+      :disabled="disabled || !editor"
       icon
       rounded="sm"
       :title="t('SelectAll')"
-      @click="editor?.chain().focus().selectAll().run()"
+      @click="selectAll"
     >
       <cached-icon name="mdi-select-all" />
     </v-btn>
@@ -43,12 +44,7 @@
         </v-btn>
       </template>
       <v-list density="compact">
-        <v-list-item
-          v-for="def in styleDefs"
-          :key="def.key"
-          :active="styleActive(def)"
-          @click="editor && applyStyle(editor, def)"
-        >
+        <v-list-item v-for="def in styleDefs" :key="def.key" :active="styleActive(def)" @click="applyStyleDef(def)">
           <v-list-item-title>{{ t(def.key) }}</v-list-item-title>
         </v-list-item>
       </v-list>
@@ -65,7 +61,7 @@
         v-bind="toolbarButtonProps"
         icon
         :title="t('HorizontalLine')"
-        @click="editor?.chain().focus().setHorizontalRule().run()"
+        @click="editableEditor()?.chain().focus().setHorizontalRule().run()"
       >
         <cached-icon name="mdi-minus" />
       </v-btn>
@@ -161,42 +157,44 @@
           </v-btn>
         </template>
         <v-list density="compact">
-          <v-list-item @click="editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()">
+          <v-list-item
+            @click="editableEditor()?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()"
+          >
             <template #prepend><cached-icon name="mdi-table-plus" /></template>
             <v-list-item-title>{{ t('TableInsert') }}</v-list-item-title>
           </v-list-item>
           <v-divider />
-          <v-list-item :disabled="!state.inTable" @click="editor?.chain().focus().addRowBefore().run()">
+          <v-list-item :disabled="!state.inTable" @click="editableEditor()?.chain().focus().addRowBefore().run()">
             <template #prepend><cached-icon name="mdi-table-row-plus-before" /></template>
             <v-list-item-title>{{ t('TableAddRowAbove') }}</v-list-item-title>
           </v-list-item>
-          <v-list-item :disabled="!state.inTable" @click="editor?.chain().focus().addRowAfter().run()">
+          <v-list-item :disabled="!state.inTable" @click="editableEditor()?.chain().focus().addRowAfter().run()">
             <template #prepend><cached-icon name="mdi-table-row-plus-after" /></template>
             <v-list-item-title>{{ t('TableAddRowBelow') }}</v-list-item-title>
           </v-list-item>
-          <v-list-item :disabled="!state.inTable" @click="editor?.chain().focus().deleteRow().run()">
+          <v-list-item :disabled="!state.inTable" @click="editableEditor()?.chain().focus().deleteRow().run()">
             <template #prepend><cached-icon name="mdi-table-row-remove" /></template>
             <v-list-item-title>{{ t('TableDeleteRow') }}</v-list-item-title>
           </v-list-item>
           <v-divider />
-          <v-list-item :disabled="!state.inTable" @click="editor?.chain().focus().addColumnBefore().run()">
+          <v-list-item :disabled="!state.inTable" @click="editableEditor()?.chain().focus().addColumnBefore().run()">
             <template #prepend><cached-icon name="mdi-table-column-plus-before" /></template>
             <v-list-item-title>{{ t('TableAddColumnBefore') }}</v-list-item-title>
           </v-list-item>
-          <v-list-item :disabled="!state.inTable" @click="editor?.chain().focus().addColumnAfter().run()">
+          <v-list-item :disabled="!state.inTable" @click="editableEditor()?.chain().focus().addColumnAfter().run()">
             <template #prepend><cached-icon name="mdi-table-column-plus-after" /></template>
             <v-list-item-title>{{ t('TableAddColumnAfter') }}</v-list-item-title>
           </v-list-item>
-          <v-list-item :disabled="!state.inTable" @click="editor?.chain().focus().deleteColumn().run()">
+          <v-list-item :disabled="!state.inTable" @click="editableEditor()?.chain().focus().deleteColumn().run()">
             <template #prepend><cached-icon name="mdi-table-column-remove" /></template>
             <v-list-item-title>{{ t('TableDeleteColumn') }}</v-list-item-title>
           </v-list-item>
           <v-divider />
-          <v-list-item :disabled="!state.inTable" @click="editor?.chain().focus().toggleHeaderRow().run()">
+          <v-list-item :disabled="!state.inTable" @click="editableEditor()?.chain().focus().toggleHeaderRow().run()">
             <template #prepend><cached-icon name="mdi-table-row" /></template>
             <v-list-item-title>{{ t('TableToggleHeaderRow') }}</v-list-item-title>
           </v-list-item>
-          <v-list-item :disabled="!state.inTable" @click="editor?.chain().focus().deleteTable().run()">
+          <v-list-item :disabled="!state.inTable" @click="editableEditor()?.chain().focus().deleteTable().run()">
             <template #prepend><cached-icon name="mdi-table-remove" /></template>
             <v-list-item-title>{{ t('TableDeleteTable') }}</v-list-item-title>
           </v-list-item>
@@ -208,7 +206,7 @@
         icon
         :title="t('Blockquote')"
         :active="state.blockquote"
-        @click="editor?.chain().focus().toggleBlockquote().run()"
+        @click="editableEditor()?.chain().focus().toggleBlockquote().run()"
       >
         <cached-icon name="mdi-format-quote-close" />
       </v-btn>
@@ -241,11 +239,16 @@ import { fileToDataUrl } from './image-paste';
 import { toEmbedSrc } from './media-embed';
 import { useEditorTick } from './use-editor-tick';
 
-const props = withDefaults(defineProps<{ editor?: Editor; buttonSize?: VuetifyButtonSize; disabled?: boolean }>(), {
-  editor: undefined,
-  buttonSize: 'small',
-  disabled: false,
-});
+// `readonly` disables the buttons that edit the content; `disabled` disables every button, also Select all
+const props = withDefaults(
+  defineProps<{ editor?: Editor; buttonSize?: VuetifyButtonSize; readonly?: boolean; disabled?: boolean }>(),
+  {
+    editor: undefined,
+    buttonSize: 'small',
+    readonly: false,
+    disabled: false,
+  },
+);
 
 const buttonSize = computed(() => props.buttonSize);
 
@@ -253,11 +256,30 @@ const t = translate;
 
 const editor = computed(() => props.editor);
 const tick = useEditorTick(editor);
-// `disabled` follows the field at once: `setEditable(…, false)` changes `isEditable` without a transaction or an update
+// `readonly` and `disabled` follow the field at once: `setEditable(…, false)` changes `isEditable` without a
+// transaction or an update
 const editable = computed(() => {
   void tick.value;
-  return !props.disabled && !!props.editor?.isEditable;
+  return !props.readonly && !props.disabled && !!props.editor?.isEditable;
 });
+
+// the editor while it takes edits; a click dispatched to a disabled button still runs its handler
+function editableEditor() {
+  const instance = props.editor;
+  return !props.readonly && !props.disabled && instance?.isEditable ? instance : undefined;
+}
+
+// a read-only view takes no focus and does not draw its selection: the content is selected in the document
+function selectAll() {
+  const instance = props.editor;
+  if (!instance || props.disabled) return;
+  if (editableEditor()) {
+    instance.chain().focus().selectAll().run();
+    return;
+  }
+  instance.commands.selectAll();
+  window.getSelection()?.selectAllChildren(instance.view.dom);
+}
 
 // the bindings common to every button of the toolbar
 const toolbarButtonProps = computed(() => ({
@@ -300,7 +322,7 @@ const alignValue = computed(() => {
 
 function setAlign(value: unknown) {
   if (typeof value !== 'string') return;
-  editor.value?.chain().focus().setTextAlign(value).run();
+  editableEditor()?.chain().focus().setTextAlign(value).run();
 }
 
 interface ToolbarActionSync {
@@ -347,13 +369,13 @@ function syncToolbarAction({ action, disabled, active }: ToolbarActionSync) {
 const undoRedoActions = [
   toolbarAction(
     'mdi-undo',
-    () => editor.value?.chain().focus().undo().run(),
+    () => editableEditor()?.chain().focus().undo().run(),
     () => t('Undo'),
     () => !editable.value || !state.value.canUndo,
   ),
   toolbarAction(
     'mdi-redo',
-    () => editor.value?.chain().focus().redo().run(),
+    () => editableEditor()?.chain().focus().redo().run(),
     () => t('Redo'),
     () => !editable.value || !state.value.canRedo,
   ),
@@ -362,14 +384,14 @@ const undoRedoActions = [
 const boldItalicActions = [
   toolbarAction(
     'mdi-format-bold',
-    () => editor.value?.chain().focus().toggleBold().run(),
+    () => editableEditor()?.chain().focus().toggleBold().run(),
     () => t('Bold'),
     () => !editable.value,
     () => state.value.bold,
   ),
   toolbarAction(
     'mdi-format-italic',
-    () => editor.value?.chain().focus().toggleItalic().run(),
+    () => editableEditor()?.chain().focus().toggleItalic().run(),
     () => t('Italic'),
     () => !editable.value,
     () => state.value.italic,
@@ -395,27 +417,27 @@ const alignActions = ALIGN_DEFS.map((def) =>
 const listActions = [
   toolbarAction(
     'mdi-format-list-bulleted',
-    () => editor.value?.chain().focus().toggleBulletList().run(),
+    () => editableEditor()?.chain().focus().toggleBulletList().run(),
     () => t('BulletedList'),
     () => !editable.value,
     () => state.value.bulletList,
   ),
   toolbarAction(
     'mdi-format-list-numbered',
-    () => editor.value?.chain().focus().toggleOrderedList().run(),
+    () => editableEditor()?.chain().focus().toggleOrderedList().run(),
     () => t('NumberedList'),
     () => !editable.value,
     () => state.value.orderedList,
   ),
   toolbarAction(
     'mdi-format-indent-decrease',
-    () => editor.value?.chain().focus().liftListItem('listItem').run(),
+    () => editableEditor()?.chain().focus().liftListItem('listItem').run(),
     () => t('Outdent'),
     () => !editable.value || !state.value.canLift,
   ),
   toolbarAction(
     'mdi-format-indent-increase',
-    () => editor.value?.chain().focus().sinkListItem('listItem').run(),
+    () => editableEditor()?.chain().focus().sinkListItem('listItem').run(),
     () => t('Indent'),
     () => !editable.value || !state.value.canSink,
   ),
@@ -448,7 +470,7 @@ const headingLabel = computed(
 );
 
 function setHeading(level: number) {
-  const chain = editor.value?.chain().focus();
+  const chain = editableEditor()?.chain().focus();
   if (!chain) return;
   if (level === 0) chain.setParagraph().run();
   else chain.toggleHeading({ level: level as 1 | 2 | 3 | 4 | 5 | 6 }).run();
@@ -456,6 +478,10 @@ function setHeading(level: number) {
 
 // Style dropdown
 const styleDefs = STYLE_DEFS;
+function applyStyleDef(def: (typeof STYLE_DEFS)[number]) {
+  const instance = editableEditor();
+  if (instance) applyStyle(instance, def);
+}
 function styleActive(def: (typeof STYLE_DEFS)[number]) {
   void tick.value;
   return !!editor.value && isStyleActive(editor.value, def);
@@ -471,7 +497,7 @@ function openLinkMenu() {
 }
 function applyLink() {
   if (!linkUrl.value) return;
-  editor.value
+  editableEditor()
     ?.chain()
     .focus()
     .extendMarkRange('link')
@@ -480,7 +506,7 @@ function applyLink() {
     .run();
 }
 function removeLink() {
-  editor.value?.chain().focus().unsetLink().run();
+  editableEditor()?.chain().focus().unsetLink().run();
 }
 
 // Image menu
@@ -488,7 +514,7 @@ const imageUrl = ref('');
 const imageInput = ref<HTMLInputElement>();
 function insertImageFromUrl() {
   if (!imageUrl.value) return;
-  editor.value?.chain().focus().setImage({ src: imageUrl.value }).run();
+  editableEditor()?.chain().focus().setImage({ src: imageUrl.value }).run();
   imageUrl.value = '';
 }
 function triggerImageUpload() {
@@ -498,7 +524,7 @@ async function onImageFileChosen(event: Event) {
   const file = (event.target as HTMLInputElement).files?.[0];
   if (!file) return;
   const src = await fileToDataUrl(file);
-  editor.value?.chain().focus().setImage({ src }).run();
+  editableEditor()?.chain().focus().setImage({ src }).run();
   (event.target as HTMLInputElement).value = '';
 }
 
@@ -507,7 +533,7 @@ const embedUrl = ref('');
 function insertMediaEmbed() {
   if (!embedUrl.value) return;
   const src = toEmbedSrc(embedUrl.value);
-  const chain = editor.value?.chain().focus();
+  const chain = editableEditor()?.chain().focus();
   if (!chain) return;
   if (src) chain.insertContent({ type: 'mediaEmbed', attrs: { src } }).run();
   else {

@@ -7,6 +7,7 @@
         :class="{ 'mt-6': !!label }"
         :min-height="minHeight"
         :readonly="vuetifyBindings.readonly"
+        :disabled="vuetifyBindings.disabled"
         :toolbar-button-size="toolbarButtonSize"
         :font-family="fontFamily"
         :content-attributes="{ id: slotProps.props.id, ...controlAria(slotProps.props) }"

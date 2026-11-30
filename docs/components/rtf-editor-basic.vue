@@ -25,6 +25,9 @@
           <v-btn color="primary" class="mr-2" @click="toggleEnabled">
             {{ contentField.enabled ? 'Disable' : 'Enable' }} Editor
           </v-btn>
+          <v-btn color="primary" class="mr-2" @click="toggleReadonly">
+            {{ contentField.access === 'readonly' ? 'Make Editable' : 'Make Read-only' }}
+          </v-btn>
           <v-btn color="secondary" @click="resetField">Reset Content</v-btn>
         </div>
 
@@ -56,6 +59,10 @@ const contentField = new Field({
 
 function toggleEnabled() {
   contentField.access = contentField.enabled ? 'disabled' : 'editable';
+}
+
+function toggleReadonly() {
+  contentField.access = contentField.access === 'readonly' ? 'editable' : 'readonly';
 }
 
 function resetField() {

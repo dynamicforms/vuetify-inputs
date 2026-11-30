@@ -55,6 +55,12 @@ In addition to [common props from InputBase](./input-base), this component suppo
   - Pasting from Word or Google Docs: formatting, embedded images and tables are pasted as structured content,
     without the source application's markup
 
+## Read-only and disabled
+
+A read-only or disabled editor is not editable and shows no selection popup. While read-only, the toolbar's Select all
+button stays enabled: it selects the whole content for copying, and every other button is disabled. While disabled,
+the whole toolbar is disabled and dimmed. See [Access](./input-base#access).
+
 ## Events
 
 This component emits the [common events of InputBase](./input-base#events).
