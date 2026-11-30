@@ -1,0 +1,618 @@
+import { expect, type Locator, type Page, test } from "./test";
+
+import {
+  demo as ajaxDemo,
+  FETCH,
+  MIN_QUERY_TEXT,
+  minimumQueryCheckbox,
+} from "./df-select-ajax-demo";
+
+// Scenario tests of df-select as a user works with it in a form: every value is checked again after the user leaves
+// the field (click elsewhere, Tab) and comes back, not only right after the pick.
+
+const menu = (page: Page) =>
+  page.locator(".v-overlay-container .v-overlay--active");
+const option = (page: Page, name: string | RegExp) =>
+  menu(page).getByRole("option", {
+    name: typeof name === "string" ? new RegExp(`^${name}$`) : name,
+  });
+const textInput = (select: Locator) =>
+  select.locator('input:not([type="hidden"])');
+const chips = (select: Locator) => select.locator(".v-chip");
+
+// until it renders in the browser, a select is a read-only text field without the v-autocomplete class
+async function rendered(select: Locator): Promise<Locator> {
+  await expect(select).toHaveClass(/v-autocomplete|v-combobox/);
+  return select;
+}
+
+// the user clicks on the card title of the demo, outside of every field
+async function clickElsewhere(container: Locator) {
+  await container.locator(".v-card-title").first().click();
+}
+
+async function expectLeft(select: Locator) {
+  await expect(select).not.toHaveClass(/v-input--focused/);
+  await expect(textInput(select)).toHaveAttribute("aria-expanded", "false");
+}
+
+// "Basic example": a multiple select of fruits, Cherry chosen
+const basicDemo = (page: Page) =>
+  page.locator(".demo-container", { has: page.getByText("Basic example") });
+const fruitSelect = (page: Page) => basicDemo(page).locator(".v-input").first();
+const fruitValue = (page: Page) =>
+  basicDemo(page)
+    .locator("div", { has: page.getByText("Selected value:") })
+    .last();
+
+// "Person Form": a single select of countries bound to a required vue-forms field, Slovenia chosen
+const personDemo = (page: Page) =>
+  page.locator(".demo-container", { has: page.getByText("Person Form") });
+const countrySelect = (page: Page) =>
+  personDemo(page)
+    .locator(".v-input")
+    .filter({ has: page.getByText("Country", { exact: true }) })
+    .first();
+const countryValue = async (page: Page) =>
+  JSON.parse(await personDemo(page).locator("pre.demo-output").innerText())
+    .country ?? null;
+
+// "Dynamic options loading": a select with fetchChoices; the fake server answers after 3000 ms
+const languageSelect = (page: Page) =>
+  ajaxDemo(page)
+    .locator(".v-input")
+    .filter({ has: page.getByText("Programming languages", { exact: true }) })
+    .first();
+const languageValue = (page: Page) =>
+  ajaxDemo(page)
+    .locator("div", { has: page.getByText("Selected value:") })
+    .last();
+const NO_LANGUAGE = /^\s*Selected value:\s*$/;
+const ajaxCheckbox = (page: Page, name: string) =>
+  ajaxDemo(page).getByRole("checkbox", { name });
+
+async function openSelectPage(page: Page) {
+  await page.goto("/examples/df-select");
+  await rendered(fruitSelect(page));
+  await rendered(countrySelect(page));
+  await rendered(languageSelect(page));
+}
+
+// waits for the fetch the select makes while it is set up, so that a later fetch is the user's
+async function openLanguages(page: Page) {
+  await openSelectPage(page);
+  await page.waitForTimeout(3500);
+}
+
+test.describe("multiple select with static choices", () => {
+  test("mouse picks stay chosen after clicking elsewhere, re-opening and leaving with Tab", async ({
+    page,
+  }) => {
+    await openSelectPage(page);
+    const select = fruitSelect(page);
+    await expect(chips(select)).toHaveText(["Cherry"]);
+
+    await select.locator(".v-field").click();
+    await option(page, "Apple").click();
+    await option(page, "Banana").click();
+    await expect(chips(select)).toHaveText(["Apple", "Banana", "Cherry"]);
+    await clickElsewhere(basicDemo(page));
+    await expectLeft(select);
+    await expect(chips(select)).toHaveText(["Apple", "Banana", "Cherry"]);
+    await expect(fruitValue(page)).toContainText("apple");
+    await expect(fruitValue(page)).toContainText("banana");
+    await expect(fruitValue(page)).toContainText("cherry");
+
+    await select.locator(".v-field").click();
+    for (const fruit of ["Apple", "Banana", "Cherry"]) {
+      await expect(option(page, fruit)).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+    }
+    await expect(option(page, "Durian")).toHaveAttribute(
+      "aria-selected",
+      "false",
+    );
+    await option(page, "Cherry").click();
+    await expect(chips(select)).toHaveText(["Apple", "Banana"]);
+
+    await page.keyboard.press("Escape");
+    await expect(menu(page)).toHaveCount(0);
+    await expect(textInput(select)).toBeFocused();
+    const clear = select.getByRole("button", {
+      name: "Clear Choose your fruit",
+    });
+    await expect(clear).toBeVisible();
+    await page.keyboard.press("Tab");
+    await expect(clear).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expectLeft(select);
+    await expect(chips(select)).toHaveText(["Apple", "Banana"]);
+    await expect(fruitValue(page)).not.toContainText("cherry");
+  });
+
+  test("a keyboard user filters, picks with Enter, leaves with Tab and comes back with Shift+Tab", async ({
+    page,
+  }) => {
+    await openSelectPage(page);
+    const select = fruitSelect(page);
+    const input = textInput(select);
+
+    await input.focus();
+    await page.keyboard.type("ban");
+    await expect(menu(page).getByRole("option")).toHaveText(["Banana"]);
+    await page.keyboard.press("Enter");
+    await expect(chips(select)).toHaveText(["Banana", "Cherry"]);
+    await expect(input).toHaveValue("");
+
+    await page.keyboard.type("du");
+    await page.keyboard.press("ArrowDown");
+    await expect(option(page, "Durian")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(chips(select)).toHaveText(["Banana", "Cherry", "Durian"]);
+
+    // focus is on an option: Tab closes the menu and returns to the input, then walks the clear button and leaves
+    await page.keyboard.press("Tab");
+    await expect(menu(page)).toHaveCount(0);
+    await expect(input).toBeFocused();
+    const clear = select.getByRole("button", {
+      name: "Clear Choose your fruit",
+    });
+    await expect(clear).toBeVisible();
+    await page.keyboard.press("Tab");
+    await expect(clear).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expectLeft(select);
+    await expect(chips(select)).toHaveText(["Banana", "Cherry", "Durian"]);
+    await page.keyboard.press("Shift+Tab");
+    await expect(clear).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(input).toBeFocused();
+    await expect(chips(select)).toHaveText(["Banana", "Cherry", "Durian"]);
+    await clickElsewhere(basicDemo(page));
+    await expect(chips(select)).toHaveText(["Banana", "Cherry", "Durian"]);
+    await expect(fruitValue(page)).toContainText("durian");
+  });
+
+  test("ArrowDown opens the menu on an option, Enter toggles it, Escape closes the menu and keeps the value", async ({
+    page,
+  }) => {
+    await openSelectPage(page);
+    const select = fruitSelect(page);
+    const input = textInput(select);
+    const options = menu(page).getByRole("option");
+
+    await input.focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(input).toHaveAttribute("aria-expanded", "true");
+    const focusedIndex = () =>
+      options.evaluateAll((items) =>
+        items.findIndex((item) => item.contains(document.activeElement)),
+      );
+    await expect.poll(focusedIndex).toBeGreaterThanOrEqual(0);
+    const first = await focusedIndex();
+    await page.keyboard.press("ArrowDown");
+    await expect.poll(focusedIndex).toBe(first + 1);
+    const picked = (await options.nth(first + 1).innerText()).trim();
+    const wasSelected =
+      (await options.nth(first + 1).getAttribute("aria-selected")) === "true";
+
+    await page.keyboard.press("Enter");
+    await expect(options.nth(first + 1)).toHaveAttribute(
+      "aria-selected",
+      wasSelected ? "false" : "true",
+    );
+    await expect(input).toHaveAttribute("aria-expanded", "true");
+    await page.keyboard.press("ArrowUp");
+    await expect.poll(focusedIndex).toBe(first);
+
+    await page.keyboard.press("Escape");
+    await expect(menu(page)).toHaveCount(0);
+    await expect(input).toBeFocused();
+    await clickElsewhere(basicDemo(page));
+    if (wasSelected)
+      await expect(chips(select).filter({ hasText: picked })).toHaveCount(0);
+    else await expect(chips(select).filter({ hasText: picked })).toHaveCount(1);
+  });
+
+  test("Backspace removes the last chip, text that matches nothing is dropped when the user leaves", async ({
+    page,
+  }) => {
+    await openSelectPage(page);
+    const select = fruitSelect(page);
+    const input = textInput(select);
+
+    await select.locator(".v-field").click();
+    await option(page, "Apple").click();
+    await option(page, "Durian").click();
+    await page.keyboard.press("Escape");
+    await expect(chips(select)).toHaveText(["Apple", "Cherry", "Durian"]);
+
+    // the first Backspace marks the last chip, the second removes it
+    await page.keyboard.press("Backspace");
+    await page.keyboard.press("Backspace");
+    await expect(chips(select)).toHaveText(["Apple", "Cherry"]);
+    await expect(fruitValue(page)).not.toContainText("durian");
+
+    await page.keyboard.type("zzz");
+    await expect(menu(page).getByText("No choices")).toBeVisible();
+    await clickElsewhere(basicDemo(page));
+    await expectLeft(select);
+    await expect(input).toHaveValue("");
+    await expect(chips(select)).toHaveText(["Apple", "Cherry"]);
+  });
+
+  test("a chip close button and the clear button change the value; a pick after clearing stays", async ({
+    page,
+  }) => {
+    await openSelectPage(page);
+    const select = fruitSelect(page);
+
+    await select.locator(".v-field").click();
+    await option(page, "Apple").click();
+    await clickElsewhere(basicDemo(page));
+    await select.getByRole("button", { name: "Remove Apple" }).click();
+    await expect(chips(select)).toHaveText(["Cherry"]);
+    await clickElsewhere(basicDemo(page));
+    await expect(chips(select)).toHaveText(["Cherry"]);
+
+    await select.locator(".v-field").hover();
+    await select
+      .getByRole("button", { name: "Clear Choose your fruit" })
+      .click();
+    await expect(chips(select)).toHaveCount(0);
+    await expect(fruitValue(page)).toHaveText(/^\s*Selected value:\s*$/);
+    await clickElsewhere(basicDemo(page));
+
+    await select.locator(".v-field").click();
+    await option(page, "Banana").click();
+    await clickElsewhere(basicDemo(page));
+    await expect(chips(select)).toHaveText(["Banana"]);
+    await expect(fruitValue(page)).toContainText("banana");
+  });
+});
+
+test.describe("single select bound to a required field", () => {
+  // Finding: under Vuetify 4 a single select without allowTags drops the chosen value when it loses focus.
+  test.fail();
+
+  test("a country picked with the mouse stays after clicking elsewhere and re-opening the menu", async ({
+    page,
+  }) => {
+    await openSelectPage(page);
+    const select = countrySelect(page);
+    await expect(chips(select)).toHaveText(["Slovenia"]);
+
+    await select.locator(".v-field").click();
+    await page.keyboard.type("Germ");
+    await option(page, "Germany").click();
+    await expect(chips(select)).toHaveText(["Germany"]);
+    await expect.poll(() => countryValue(page)).toBe("de");
+
+    await clickElsewhere(personDemo(page));
+    await expectLeft(select);
+    await expect(chips(select)).toHaveText(["Germany"]);
+    await expect.poll(() => countryValue(page)).toBe("de");
+    await expect(select).not.toHaveClass(/v-input--error/);
+
+    await select.locator(".v-field").click();
+    await page.keyboard.type("Germ");
+    await expect(option(page, "Germany")).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await page.keyboard.press("Escape");
+    await clickElsewhere(personDemo(page));
+    await expect(chips(select)).toHaveText(["Germany"]);
+  });
+
+  test("a keyboard user tabs in, picks with the arrows and Enter, tabs out and back", async ({
+    page,
+  }) => {
+    await openSelectPage(page);
+    const select = countrySelect(page);
+    const input = textInput(select);
+
+    await personDemo(page).getByRole("checkbox", { name: "Active" }).focus();
+    await page.keyboard.press("Tab");
+    await expect(input).toBeFocused();
+    await page.keyboard.type("Aus");
+    await expect(menu(page).getByRole("option")).toHaveText([
+      "Austria",
+      "Australia",
+    ]);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await expect(option(page, "Australia")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(chips(select)).toHaveText(["Australia"]);
+    const clear = select.getByRole("button", { name: "Clear Country" });
+    await expect(clear).toBeVisible();
+
+    await page.keyboard.press("Tab");
+    await expect(clear).toBeFocused();
+    await expect(chips(select)).toHaveText(["Australia"]);
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Shift+Tab");
+    await expect(
+      personDemo(page).getByRole("checkbox", { name: "Active" }),
+    ).toBeFocused();
+    await expect(chips(select)).toHaveText(["Australia"]);
+    await expect.poll(() => countryValue(page)).toBe("au");
+  });
+
+  test("typed text and Tab pick the first match, which stays after leaving", async ({
+    page,
+  }) => {
+    await openSelectPage(page);
+    const select = countrySelect(page);
+
+    await textInput(select).click();
+    await page.keyboard.type("Ita");
+    await expect(option(page, "Italy")).toBeVisible();
+    await page.keyboard.press("Tab");
+    await clickElsewhere(personDemo(page));
+    await expect(chips(select)).toHaveText(["Italy"]);
+    await expect.poll(() => countryValue(page)).toBe("it");
+  });
+
+  test("clearing shows the required error once the user leaves; a new pick removes it for good", async ({
+    page,
+  }) => {
+    await openSelectPage(page);
+    const select = countrySelect(page);
+
+    await select.locator(".v-field").hover();
+    await select.getByRole("button", { name: "Clear Country" }).click();
+    await expect(chips(select)).toHaveCount(0);
+    await clickElsewhere(personDemo(page));
+    await expect(select).toHaveClass(/v-input--error/);
+    await expect(select.locator(".v-messages")).toHaveText(
+      "Please enter a value",
+    );
+
+    await textInput(select).click();
+    await page.keyboard.type("Slove");
+    await page.keyboard.press("Enter");
+    await expect(chips(select)).toHaveText(["Slovenia"]);
+    await page.keyboard.press("Tab");
+    await clickElsewhere(personDemo(page));
+    await expect(chips(select)).toHaveText(["Slovenia"]);
+    await expect(select).not.toHaveClass(/v-input--error/);
+    await expect(select.getByText("Please enter a value")).toHaveCount(0);
+    await expect.poll(() => countryValue(page)).toBe("si");
+  });
+
+  test("a picked country stays when the user clicks a button of the form", async ({
+    page,
+  }) => {
+    await openSelectPage(page);
+    const select = countrySelect(page);
+
+    await select.locator(".v-field").click();
+    await page.keyboard.type("Croa");
+    await option(page, "Croatia").click();
+    await personDemo(page)
+      .getByRole("button", { name: /Disable\s+First Name/ })
+      .click();
+    await expect(chips(select)).toHaveText(["Croatia"]);
+    await expect.poll(() => countryValue(page)).toBe("hr");
+  });
+});
+
+test.describe("select with fetchChoices", () => {
+  test.setTimeout(60000);
+
+  test("a single language picked from fetched choices stays after leaving and is replaced with the keyboard", async ({
+    page,
+  }) => {
+    // Finding: under Vuetify 4 a single select without allowTags drops the chosen value when it loses focus.
+    test.fail();
+    await openLanguages(page);
+    const select = languageSelect(page);
+
+    await textInput(select).click();
+    await page.keyboard.type("Py");
+    await option(page, /Python\W+Dynamically typed/).click(FETCH);
+    await expect(languageValue(page)).toHaveText(/Selected value:\s*py\s*$/);
+    await clickElsewhere(ajaxDemo(page));
+    await expectLeft(select);
+    await expect(chips(select)).toContainText("Python");
+    await expect(languageValue(page)).toHaveText(/Selected value:\s*py\s*$/);
+
+    await textInput(select).click();
+    await page.keyboard.type("Ja");
+    await expect(option(page, /\bJava\W+Statically typed/)).toBeVisible(FETCH);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Tab");
+    await clickElsewhere(ajaxDemo(page));
+    await expect(chips(select)).toContainText("JavaScript");
+    await expect(languageValue(page)).toHaveText(/Selected value:\s*js\s*$/);
+  });
+
+  test("multiple languages picked after a minimum query stay after leaving; a chip removes one", async ({
+    page,
+  }) => {
+    await openLanguages(page);
+    const select = languageSelect(page);
+    await ajaxCheckbox(page, "Multiple choice").check();
+    await minimumQueryCheckbox(page).check();
+    await expect(languageValue(page)).toHaveText(/Selected value:\s*\[\]\s*$/);
+
+    await textInput(select).click();
+    await page.keyboard.type("J");
+    await expect(menu(page).getByText(MIN_QUERY_TEXT)).toBeVisible(FETCH);
+    await page.keyboard.type("ava");
+    await option(page, /JavaScript\W+Dynamically typed/).click(FETCH);
+    // the pick empties the search text, which is then shorter than the minimum: the user types the query again
+    await page.keyboard.type("Ja");
+    await option(page, /\bJava\W+Statically typed/).click(FETCH);
+    await clickElsewhere(ajaxDemo(page));
+    await expectLeft(select);
+    await expect(chips(select)).toHaveCount(2);
+    await expect(languageValue(page)).toHaveText(/\[\s*"js",\s*"java"\s*\]/);
+
+    await textInput(select).click();
+    await page.keyboard.type("Go");
+    await expect(option(page, /\bGo\W+Statically typed/)).toBeVisible(FETCH);
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Tab");
+    await expect(chips(select)).toHaveCount(3);
+    await select.getByRole("button", { name: /^Remove JavaScript/ }).click();
+    await clickElsewhere(ajaxDemo(page));
+    await expect(chips(select)).toHaveCount(2);
+    await expect(languageValue(page)).toHaveText(/\[\s*"java",\s*"go"\s*\]/);
+  });
+
+  test("a single taggable select keeps a new value, a fetched choice, and typed text committed by leaving", async ({
+    page,
+  }) => {
+    await openLanguages(page);
+    await ajaxCheckbox(page, "Allow new value entry").check();
+    const select = languageSelect(page);
+    await rendered(select);
+
+    await textInput(select).click();
+    await page.keyboard.type("Rust");
+    await page.keyboard.press("Enter");
+    await expect(languageValue(page)).toHaveText(/Selected value:\s*Rust\s*$/);
+    await clickElsewhere(ajaxDemo(page));
+    await expect(chips(select)).toHaveText(["Rust"]);
+
+    await textInput(select).click();
+    await page.keyboard.type("Pyth");
+    await option(page, /Python\W+Dynamically typed/).click(FETCH);
+    await page.keyboard.press("Tab");
+    await expect(chips(select)).toContainText("Python");
+    await expect(languageValue(page)).toHaveText(/Selected value:\s*py\s*$/);
+
+    await page.keyboard.press("Shift+Tab");
+    await expect(textInput(select)).toBeFocused();
+    await page.keyboard.type("Zig");
+    await clickElsewhere(ajaxDemo(page));
+    await expect(chips(select)).toHaveText(["Zig"]);
+    await expect(languageValue(page)).toHaveText(/Selected value:\s*Zig\s*$/);
+  });
+
+  test("a multiple taggable select adds a tag with Enter and one with Tab, and keeps both", async ({
+    page,
+  }) => {
+    await openLanguages(page);
+    await ajaxCheckbox(page, "Multiple choice").check();
+    await ajaxCheckbox(page, "Allow new value entry").check();
+    const select = languageSelect(page);
+    await rendered(select);
+
+    await textInput(select).click();
+    await page.keyboard.type("Rust");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("Elixir");
+    await page.keyboard.press("Tab");
+    await expect(chips(select)).toHaveText(["Rust", "Elixir"]);
+    await clickElsewhere(ajaxDemo(page));
+    await expect(chips(select)).toHaveText(["Rust", "Elixir"]);
+    await expect(languageValue(page)).toHaveText(
+      /\[\s*"Rust",\s*"Elixir"\s*\]/,
+    );
+  });
+
+  test('with "Allow null" off, Backspace and Delete keep the last chip of a multiple select', async ({
+    page,
+  }) => {
+    // Finding (also under Vuetify 3): Backspace on the input removes the only chip although allowNull is false.
+    test.fail();
+    await openLanguages(page);
+    await ajaxCheckbox(page, "Multiple choice").check();
+    await ajaxCheckbox(page, "Allow null").uncheck();
+    const select = languageSelect(page);
+
+    await textInput(select).click();
+    await page.keyboard.type("Ru");
+    await option(page, /Ruby\W+Dynamically typed/).click(FETCH);
+    await page.keyboard.press("Escape");
+    await expect(select.getByRole("button", { name: /^Remove/ })).toHaveCount(
+      0,
+    );
+    await page.keyboard.press("Backspace");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.press("Delete");
+    await expect(chips(select)).toHaveCount(1);
+    await expect(languageValue(page)).toHaveText(/\[\s*"ruby"\s*\]/);
+  });
+});
+
+test.describe("single select without allowNull", () => {
+  const typeSelect = (page: Page) =>
+    page
+      .locator(".v-input")
+      .filter({ has: page.getByText("Select Input Type", { exact: true }) })
+      .first();
+
+  test("a picked input type stays after Tab and switches the demo input", async ({
+    page,
+  }) => {
+    // Finding: under Vuetify 4 a single select without allowTags drops the chosen value when it loses focus.
+    test.fail();
+    await page.goto("/examples/df-input");
+    const select = await rendered(typeSelect(page));
+
+    await select.locator(".v-field").click();
+    await option(page, "Email").click();
+    await page.keyboard.press("Tab");
+    await expectLeft(select);
+    await expect(chips(select)).toHaveText(["Email"]);
+    await expect(
+      page.locator('.demo-container input[type="email"]'),
+    ).toHaveCount(1);
+  });
+
+  test("Backspace and Delete on the focused select keep its value", async ({
+    page,
+  }) => {
+    // Finding (also under Vuetify 3): Backspace on the empty input empties a single select although allowNull is false.
+    test.fail();
+    await page.goto("/examples/df-input");
+    const select = await rendered(typeSelect(page));
+    await expect(chips(select)).toHaveText(["Text"]);
+
+    await textInput(select).click();
+    await page.keyboard.press("Backspace");
+    await page.keyboard.press("Delete");
+    await expect(chips(select)).toHaveText(["Text"]);
+  });
+});
+
+test.describe("single select with validators", () => {
+  const roleSelect = (page: Page) =>
+    page
+      .locator(".v-input")
+      .filter({ has: page.getByText("Role", { exact: true }) })
+      .first();
+
+  test("the required error shows once the user tabs away empty and is gone after a keyboard pick", async ({
+    page,
+  }) => {
+    // Finding: under Vuetify 4 a single select without allowTags drops the chosen value when it loses focus.
+    test.fail();
+    await page.goto("/examples/validators");
+    const select = await rendered(roleSelect(page));
+
+    await textInput(select).click();
+    await expect(select).not.toHaveClass(/v-input--error/);
+    await page.keyboard.press("Tab");
+    await expect(select.locator(".v-messages")).toHaveText(
+      "Please enter a value",
+    );
+
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("ArrowDown");
+    await expect(option(page, "Administrator")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Tab");
+    await expectLeft(select);
+    await expect(chips(select)).toHaveText(["Administrator"]);
+    await expect(select).not.toHaveClass(/v-input--error/);
+  });
+});
