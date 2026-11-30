@@ -18,8 +18,9 @@
 
     <v-menu>
       <template #activator="{ props: menuProps }">
-        <v-btn v-bind="{ ...toolbarButtonProps, ...menuProps }" append-icon="mdi-chevron-down">
+        <v-btn v-bind="{ ...toolbarButtonProps, ...menuProps }">
           {{ headingLabel }}
+          <template #append><cached-icon name="mdi-chevron-down" /></template>
         </v-btn>
       </template>
       <v-list density="compact">
@@ -36,8 +37,9 @@
 
     <v-menu>
       <template #activator="{ props: menuProps }">
-        <v-btn v-bind="{ ...toolbarButtonProps, ...menuProps }" append-icon="mdi-chevron-down">
+        <v-btn v-bind="{ ...toolbarButtonProps, ...menuProps }">
           {{ t('Style') }}
+          <template #append><cached-icon name="mdi-chevron-down" /></template>
         </v-btn>
       </template>
       <v-list density="compact">
@@ -113,7 +115,8 @@
             @keydown.enter="insertImageFromUrl"
           />
           <div class="d-flex justify-space-between align-center ga-2 mt-2">
-            <v-btn size="small" variant="text" prepend-icon="mdi-upload" @click="triggerImageUpload">
+            <v-btn size="small" variant="text" @click="triggerImageUpload">
+              <template #prepend><cached-icon name="mdi-upload" /></template>
               {{ t('ImageUpload') }}
             </v-btn>
             <v-btn size="small" color="primary" variant="tonal" @click="insertImageFromUrl">

@@ -3,6 +3,7 @@ import StarterKit from '@tiptap/starter-kit';
 import { Editor } from '@tiptap/vue-3';
 import { mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
+import { CachedIcon } from 'vue-cached-icon';
 
 import { translateStrings } from '../translations';
 
@@ -43,6 +44,19 @@ describe('RtfToolbar heading dropdown', () => {
     await nextTick();
 
     expect(wrapper.text()).toContain('Odstavek');
+
+    editor.destroy();
+  });
+});
+
+describe('RtfToolbar icons', () => {
+  it('draws the dropdown chevrons with cached-icon, not with an icon font', () => {
+    const editor = makeEditor();
+    const wrapper = mountToolbar(editor);
+
+    expect(wrapper.find('.mdi').exists()).toBe(false);
+    const names = wrapper.findAllComponents(CachedIcon).map((icon) => icon.props('name'));
+    expect(names.filter((name) => name === 'mdi-chevron-down')).toHaveLength(2);
 
     editor.destroy();
   });
