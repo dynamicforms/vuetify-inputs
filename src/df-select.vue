@@ -17,7 +17,7 @@
     ref="dfSelectRef"
     v-model="selected"
     :class="[densityClass, visibilityClass, { 'df-select-multirow': isMultiline, 'df-select-single': !multiple }]"
-    :style="{ '--df-select-search-width': `${(searchText?.length ?? 0) + 1}ch` }"
+    :style="{ '--df-select-search-width': searchText ? `${searchText.length + 1}ch` : '2px' }"
     :items="options"
     :return-object="false"
     chips
@@ -981,8 +981,9 @@ emitModelValueDisplay();
 
 <style scoped>
 /* Vuetify gives the search input a minimum width of 64px, which wraps it under a long chip of a single select before
-   anything is typed. The input's minimum width is the text typed into it, up to the width of the
-   field: it stays beside the chip while the text fits there, and wraps to a line of its own when it does not */
+   anything is typed. The input's minimum width is the text typed into it plus a character, up to the width of the
+   field, and the caret's 2px while it is empty: it stays beside the chip while the text fits there, and wraps to a line
+   of its own when it does not */
 .df-select-single :deep(.v-field__input > input) {
   min-width: min(var(--df-select-search-width), 100%);
 }
