@@ -39,7 +39,7 @@ looks like.
 ### The fields
 
 | Component | What it is |
-|---|---|
+| --- | --- |
 | [df-input](/examples/df-input) | Single-line input: text, password, email, url, and a number variant with precision, step, min and max |
 | [df-text-area](/examples/df-text-area) | Multi-line input with a fixed row count or auto-grow capped at `maxRows` |
 | [df-select](/examples/df-select) | Selection from a static `choices` array or an async `fetchChoices` callback; single or multiple, chips with icons, and free values with `allowTags` |

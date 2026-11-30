@@ -21,7 +21,7 @@ A row of actions:
 ## Props
 
 | Prop | Type | Default | Description |
-|------|------|---------|-------------|
+| --- | --- | --- | --- |
 | `actions` | `Action[]` or `Ref<Action[]>` | required | Array of Action objects to render - this library's `Action`, or a bare `@dynamicforms/vue-forms` one |
 | `buttonSize` | `string` or `number` | `'default'` | Size of buttons (see Vuetify's v-btn size prop) |
 | `buttonDensity` | `'default'` \| `'comfortable'` \| `'compact'` | `'default'` | Forwarded to each button's `density` (see Vuetify's v-btn density prop) |
@@ -110,7 +110,7 @@ const saveAction = new Action({
 The `value` object defines the visual appearance and behaviour:
 
 | Property | Type | Description |
-|----------|------|-------------|
+| --- | --- | --- |
 | `name` | `string` | Unique identifier for the action |
 | `label` | `MaybeRefOrGetter<string>` | Display text. A ref or a function is read while the action renders, so `() => t('Save')` follows the locale |
 | `icon` | `string` | Icon name, resolved by `vue-cached-icon`; both `ion-` and `mdi-` prefixed names work |

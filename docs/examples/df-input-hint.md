@@ -10,13 +10,13 @@ input, e.g. a group's errors, a section caption or a table row.
 
 ## Props
 
-| Prop           | Type                                               | Default        | Description                                                       |
-|----------------|----------------------------------------------------|----------------|-------------------------------------------------------------------|
-| errors         | `string \| (RenderableValue \| ErrorInput)[]` | the enclosing input's shown errors, else `''` | The errors to render. When not empty, rendered instead of `message` |
-| message        | `RenderContentRef \| RenderableValue[]`            | `''`           | Rendered while there is no error, typically the field's hint    |
-| errorClasses   | `ClassTypes`                                       | `'text-error'` | Classes of each rendered message while there are errors           |
-| messageClasses | `ClassTypes`                                       | `''`           | Classes of each rendered message while there are none             |
-| hint           | `RenderContentRef`                                 | the enclosing input's hint, else `''` | The field's hint. While errors are rendered, it is also rendered visually hidden after them |
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| errors | `string \| (RenderableValue \| ErrorInput)[]` | the enclosing input's shown errors, else `''` | The errors to render. When not empty, rendered instead of `message` |
+| message | `RenderContentRef \| RenderableValue[]` | `''` | Rendered while there is no error, typically the field's hint |
+| errorClasses | `ClassTypes` | `'text-error'` | Classes of each rendered message while there are errors |
+| messageClasses | `ClassTypes` | `''` | Classes of each rendered message while there are none |
+| hint | `RenderContentRef` | the enclosing input's hint, else `''` | The field's hint. While errors are rendered, it is also rendered visually hidden after them |
 
 Inside a component that calls `useInputBase()` - every input of the library, `InputBase` and a field built on it -
 `errors` defaults to the input's [shown errors](/examples/input-base#shown-errors) and `hint` to the `hint` binding of
@@ -92,7 +92,7 @@ class RenderableValue {
 ```
 
 | Content | Renders as |
-|---|---|
+| --- | --- |
 | `string` | a `<div>` holding the text |
 | `MdString` | a `<div>` holding the markdown rendered by `markdown-it` with the string's `options` and `plugins` |
 | `HtmlString` | a `<div>` with the string as its inner HTML. The string is not sanitised: text from a user or a server is escaped or sanitised before it is wrapped |
@@ -118,7 +118,7 @@ as written, an `HtmlString` without its tags, a component as the text of its chi
 `MessagesWidget` takes these props:
 
 | Prop | Type | Description |
-|---|---|---|
+| --- | --- | --- |
 | message | `string \| (RenderableValue \| ErrorInput)[]` | A plain text, or the items to render, each in its own element |
 | classes | `ClassTypes` | Classes for every rendered item, beside the item's own `classes` |
 | itemAttrs | `Record<string, unknown> \| ((item: RenderableValue, index: number) => Record<string, unknown> \| undefined)` | Attributes for the element of every rendered item, or a function that gives them per item |

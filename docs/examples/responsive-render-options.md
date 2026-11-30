@@ -17,7 +17,7 @@ that order.
 How a breakpoint's value applies depends on its kind:
 
 | Value | At a breakpoint |
-|---|---|
+| --- | --- |
 | `undefined` or `null` | not set; the field keeps the inherited value |
 | a single value (string, number, boolean, enum) | replaces what it inherited |
 | a plain object | is merged into what it inherited, key by key |

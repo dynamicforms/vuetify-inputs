@@ -20,7 +20,7 @@
 In addition to [common props from InputBase](./input-base), this component supports:
 
 | Prop | Type | Default | Description |
-|------|------|---------|-------------|
+| --- | --- | --- | --- |
 | rows | `number` | `undefined` | Number of visible text rows |
 | maxRows | `number` | `undefined` | Maximum number of rows when auto-grow is enabled |
 

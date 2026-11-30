@@ -29,7 +29,7 @@ An error code is `<namespace>.<code>`. The codes this library raises are in the 
 as `ERROR_NAMESPACE`:
 
 | 0.14 | 0.15 |
-|------|------|
+| --- | --- |
 | `invalid_hex_color` | `vuetify-inputs.invalid_hex_color` |
 | `invalid_date` | `vuetify-inputs.invalid_date` |
 | `invalid_time` | `vuetify-inputs.invalid_time` |

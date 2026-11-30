@@ -30,7 +30,7 @@ the field loses focus.
 ## Keyboard
 
 | Key | Picker closed | Picker open |
-|---|---|---|
+| --- | --- | --- |
 | `<space>` | opens the picker while the text shows the value; types a space into edited text | |
 | `←` / `→` | moves the caret | date: one day back / forward; time: one hour back / forward |
 | `↑` / `↓` | opens the picker | date: one week back / forward; time: one minute forward / back |
@@ -64,7 +64,7 @@ A time is read in the 24-hour clock. It may end in `a` or `p`, written as `am`, 
 case; the hour is then 1–12, `12 am` is midnight and `12 pm` noon.
 
 | Typed | Read as | Example |
-|-------|---------|---------|
+| --- | --- | --- |
 | 1 digit | whole hours | `9` = 9:00 |
 | 2 digits up to 23 (up to 12 with `am`/`pm`) | whole hours | `18` = 18:00, `12a` = 0:00 |
 | 2 digits above that | H:0M | `65` = 6:05, `24` = 2:04 |
@@ -81,7 +81,7 @@ without a numeric day, month and year, such as `PPP`, gives the order of the loc
 without a year keeps the order of the day and the month, and takes the current year.
 
 | Typed | Read as | `sl` (day, month, year) | `ja` (year, month, day) |
-|-------|---------|------|------|
+| --- | --- | --- | --- |
 | 1–2 digits | a day of the current month | `12` = 12th | `12` = 12th |
 | 3 digits | first part 1 digit, second part 2 digits | `812` = 8 Dec | `812` = 12 Aug |
 | 4 digits | two parts of 2 digits | `1206` = 12 Jun | `0812` = 12 Aug |
@@ -105,13 +105,13 @@ or the value changes: a bound `control` holds the error in its `errors` and is i
 
 In addition to [common props from InputBase](./input-base), this component supports:
 
-| Prop              | Type | Default      | Description                                         |
-|-------------------|------|--------------|-----------------------------------------------------|
-| inputType         | `'datetime'` \| `'date'` \| `'time'` | `'datetime'` | Input type - date and time, date only, or time only  |
-| displayFormatDate | `string` | `'P'`        | Date display format (date-fns format)              |
-| displayFormatTime | `string` | `'p'`        | Time display format (date-fns format)              |
-| locale            | `Locale` | `undefined`  | date-fns locale object for formatting and parsing. Without it, the `dateTimeLocale` setting applies, and without that `DateTimeLocaleConfig` |
-| timeZone          | `string` | `undefined` | The time zone of the value in datetime mode: an IANA name or `'wall'`; see [Time zone](#time-zone). Without it, the `timeZone` setting applies, and without that the browser's zone |
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| inputType | `'datetime'` \| `'date'` \| `'time'` | `'datetime'` | Input type - date and time, date only, or time only |
+| displayFormatDate | `string` | `'P'` | Date display format (date-fns format) |
+| displayFormatTime | `string` | `'p'` | Time display format (date-fns format) |
+| locale | `Locale` | `undefined` | date-fns locale object for formatting and parsing. Without it, the `dateTimeLocale` setting applies, and without that `DateTimeLocaleConfig` |
+| timeZone | `string` | `undefined` | The time zone of the value in datetime mode: an IANA name or `'wall'`; see [Time zone](#time-zone). Without it, the `timeZone` setting applies, and without that the browser's zone |
 
 ## Value Format
 

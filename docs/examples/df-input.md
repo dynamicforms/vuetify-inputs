@@ -24,7 +24,7 @@ With `input-type="number"`, `df-input` renders Vuetify's `v-number-input`:
 In addition to [common props from InputBase](./input-base), this component supports:
 
 | Prop | Type | Default | Description |
-|------|------|---------|-------------|
+| --- | --- | --- | --- |
 | inputType | `'text'` \| `'password'` \| `'email'` \| `'url'` \| `'number'` | `'text'` | Input type |
 | min | `number` | `undefined` | Minimum value (for number inputs) |
 | max | `number` | `undefined` | Maximum value (for number inputs) |

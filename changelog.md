@@ -232,7 +232,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Every error code the library raises is `<namespace>.<code>` in the namespace `vuetify-inputs`:
 
   | 0.14.2 | 0.15.0 |
-  |--------|--------|
+  | --- | --- |
   | `invalid_hex_color` | `vuetify-inputs.invalid_hex_color` |
   | `invalid_date` | `vuetify-inputs.invalid_date` |
   | `invalid_time` | `vuetify-inputs.invalid_time` |
