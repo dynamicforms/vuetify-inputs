@@ -338,7 +338,10 @@ const hasOffset = (value: string) => /(?:Z|[+-]\d{2}(?::?\d{2})?)$/i.test(value.
 // the naive value of a bound value: its wall-clock time in the value's zone
 function naiveOfValue(value: string) {
   if (unref(inputType) === 'time') return naiveFromParts(mergeParts(nowNaive(), `T${value}`, 1));
-  if (zone.value == null) return formatNaive(parseISO(value));
+  if (zone.value == null) {
+    const date = parseISO(value);
+    return Number.isNaN(date.getTime()) ? null : formatNaive(date);
+  }
   if (!ianaZone.value || !hasOffset(value)) return naiveFromParts(isoParts(value));
   const instant = parseISO(value).getTime();
   return Number.isNaN(instant) ? null : wallClockIn(instant, ianaZone.value);
