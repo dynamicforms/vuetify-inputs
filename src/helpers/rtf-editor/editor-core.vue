@@ -1,6 +1,12 @@
 <template>
   <div class="editor-container">
-    <rtf-toolbar v-if="clientRendered" :ref="setToolbar" :editor="editor" :button-size="toolbarButtonSize" />
+    <rtf-toolbar
+      v-if="clientRendered"
+      :ref="setToolbar"
+      :editor="editor"
+      :button-size="toolbarButtonSize"
+      :disabled="readonly"
+    />
     <editor-content v-if="clientRendered" class="editor-container__editor" :editor="editor" />
     <!-- on the server, and until it renders in the browser, the value's text -->
     <div v-else class="editor-container__editor">{{ valueText }}</div>

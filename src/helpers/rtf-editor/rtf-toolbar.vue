@@ -241,9 +241,10 @@ import { fileToDataUrl } from './image-paste';
 import { toEmbedSrc } from './media-embed';
 import { useEditorTick } from './use-editor-tick';
 
-const props = withDefaults(defineProps<{ editor?: Editor; buttonSize?: VuetifyButtonSize }>(), {
+const props = withDefaults(defineProps<{ editor?: Editor; buttonSize?: VuetifyButtonSize; disabled?: boolean }>(), {
   editor: undefined,
   buttonSize: 'small',
+  disabled: false,
 });
 
 const buttonSize = computed(() => props.buttonSize);
@@ -252,9 +253,10 @@ const t = translate;
 
 const editor = computed(() => props.editor);
 const tick = useEditorTick(editor);
+// `disabled` follows the field at once: `setEditable(…, false)` changes `isEditable` without a transaction or an update
 const editable = computed(() => {
   void tick.value;
-  return !!props.editor?.isEditable;
+  return !props.disabled && !!props.editor?.isEditable;
 });
 
 // the bindings common to every button of the toolbar

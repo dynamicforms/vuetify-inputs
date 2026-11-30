@@ -403,10 +403,8 @@ test('focusing and leaving the editor without typing adds no empty paragraph to 
   });
 });
 
-// Finding: the toolbar of a disabled editor stays enabled. setEditable(false, false) emits no `update` and no
-// transaction, so the toolbar's editor tick does not change; a toolbar button focused with the keyboard or by script
-// still edits the disabled field (Enter on "Horizontal line" inserts an <hr>).
-test.fail('the toolbar of a disabled editor is disabled and edits nothing', async ({ page }) => {
+// a toolbar button focused with the keyboard or by script edits nothing in a disabled editor
+test('the toolbar of a disabled editor is disabled and edits nothing', async ({ page }) => {
   const before = await bound(page).innerText();
   await page.locator('.demo-container .v-btn', { hasText: /disable editor/i }).click();
   await expect(content(page)).toHaveAttribute('contenteditable', 'false');

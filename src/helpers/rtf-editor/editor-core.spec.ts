@@ -103,6 +103,27 @@ describe('EditorCore after a click without an edit', () => {
   });
 });
 
+describe('EditorCore toolbar of a read-only editor', () => {
+  it('is disabled while the editor is read-only and enabled again with it', async () => {
+    const { wrapper } = await mountEditor('<p>hello</p>');
+    const toolbar = () => wrapper.find('.rtf-toolbar');
+    const horizontalLine = () => wrapper.find('.rtf-toolbar [title="Horizontal line"]');
+
+    await wrapper.setProps({ readonly: true });
+    await flushPromises();
+    expect(toolbar().classes()).toContain('rtf-toolbar--disabled');
+    expect(horizontalLine().attributes('disabled')).toBeDefined();
+    expect(wrapper.findAll('.rtf-toolbar button').every((button) => button.attributes('disabled') !== undefined)).toBe(
+      true,
+    );
+
+    await wrapper.setProps({ readonly: false });
+    await flushPromises();
+    expect(toolbar().classes()).not.toContain('rtf-toolbar--disabled');
+    expect(horizontalLine().attributes('disabled')).toBeUndefined();
+  });
+});
+
 describe('EditorCore bubble menu link prompt', () => {
   it('prompts for a URL using the translated LinkUrl label', async () => {
     const { vm } = await mountEditor('<p>hello world</p>');

@@ -57,6 +57,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `DfRtfEditor` writes the value only when the user edits the content. A click into the editor, also a disabled one,
   wrote the value with an empty paragraph (`<p></p>`) added after a document that ends with a list or another block
   that is not a paragraph.
+- `DfRtfEditor`: the whole toolbar is disabled and dimmed while the field is disabled or read-only. Its buttons stayed
+  enabled, and a toolbar button operated with the keyboard edited the value of a disabled field.
 - `DfDateTime`: a bound value that is not a date, or names a day or a time that does not exist (`2026-02-30`,
   `25:00`), is not read, in every mode and zone: it is reported with `console.error` once per value, naming the
   field, the value and the reason; the field holds the error `vuetify-inputs.invalid_date` or
