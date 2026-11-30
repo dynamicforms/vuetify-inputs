@@ -1,4 +1,4 @@
-import { expect, type Page, test } from './test';
+import { expect, type Page, test, menuEntered } from './test';
 
 const basicSelect = (page: Page) => page.locator('.demo-container').first().locator('.v-input').first();
 
@@ -7,6 +7,7 @@ async function pickFruits(page: Page) {
   await expect(basicSelect(page)).toHaveClass(/v-autocomplete/);
   await basicSelect(page).locator('.v-field').click();
   for (const fruit of ['Apple', 'Banana', 'Durian', 'Elderflower']) {
+    await menuEntered(page);
     await page.locator('.v-overlay-container .v-list-item', { hasText: fruit }).first().click();
   }
   await page.keyboard.press('Escape');
@@ -55,7 +56,7 @@ test('Enter and Space on a chip close button remove that chip only and move focu
   await page.keyboard.press('Enter');
   await expect(chips).toHaveText(['Banana', 'Cherry', 'Durian', 'Elderflower']);
   await expect(page.getByRole('button', { name: 'Remove Banana' })).toBeFocused();
-  await expect(basicSelect(page).locator('input')).toHaveAttribute('aria-expanded', 'false');
+  await expect(basicSelect(page).locator('input:not([type="hidden"])')).toHaveAttribute('aria-expanded', 'false');
 
   await page.keyboard.press(' ');
   await expect(chips).toHaveText(['Cherry', 'Durian', 'Elderflower']);
@@ -78,7 +79,7 @@ for (const [name, key] of [
     await page.goto('/examples/df-select');
     await expect(basicSelect(page)).toHaveClass(/v-autocomplete/);
     const chips = basicSelect(page).locator('.v-chip');
-    const input = basicSelect(page).locator('input');
+    const input = basicSelect(page).locator('input:not([type="hidden"])');
     const clear = basicSelect(page).getByRole('button', { name: 'Clear Choose your fruit' });
     await expect(chips).toHaveText(['Cherry']);
 
@@ -97,7 +98,7 @@ for (const [name, key] of [
 test('the input is described by the chosen choices', async ({ page }) => {
   await page.goto('/examples/df-select');
   await expect(basicSelect(page)).toHaveClass(/v-autocomplete/);
-  const input = basicSelect(page).locator('input');
+  const input = basicSelect(page).locator('input:not([type="hidden"])');
   await expect(input).toHaveAccessibleDescription('Cherry');
 
   await pickFruits(page);

@@ -7,6 +7,7 @@
         :class="{ 'mt-6': !!label }"
         :min-height="minHeight"
         :readonly="vuetifyBindings.readonly"
+        :disabled="vuetifyBindings.disabled"
         :toolbar-button-size="toolbarButtonSize"
         :font-family="fontFamily"
         :content-attributes="{ id: slotProps.props.id, ...controlAria(slotProps.props) }"
@@ -33,10 +34,24 @@ const emits = defineEmits<Emits>();
 
 const { densityClass, value, vuetifyBindings } = useInputBase(props, emits);
 
-// the editable element is not labelable, so a click on the field label does not reach it on its own
+// the editable element is not labelable, and the field's content lies over the label (which takes no pointer events),
+// so a click on the label is recognised by its position: a click on a visible label outside the editor's controls
 const editorRef = ref<InstanceType<typeof RtfEditorCore> | null>(null);
 function focusFromLabel(event: MouseEvent) {
-  if ((event.target as Element | null)?.closest?.('.v-field-label')) editorRef.value?.focus();
+  if (vuetifyBindings.value.disabled) return;
+  const field = event.currentTarget as Element | null;
+  if (!field || (event.target as Element | null)?.closest?.('button, a, input, .rtf-toolbar, .rtf-content')) return;
+  const onLabel = Array.from(field.querySelectorAll('.v-field-label')).some((label) => {
+    if (getComputedStyle(label).visibility === 'hidden') return false;
+    const rect = label.getBoundingClientRect();
+    return (
+      event.clientX >= rect.left &&
+      event.clientX <= rect.right &&
+      event.clientY >= rect.top &&
+      event.clientY <= rect.bottom
+    );
+  });
+  if (onLabel) editorRef.value?.focus();
 }
 </script>
 

@@ -50,17 +50,15 @@
             selectText($event);
             slotProps.focus();
           "
-          @blur="
-            closeMenu(part.which);
-            commitPart(part.which);
-            slotProps.blur();
-          "
+          @blur="onPartBlur(part.which, $event, slotProps.blur)"
         >
           <template #default>
             <v-menu
               v-if="clientRendered"
               v-model="part.menuShown.value"
               :close-on-content-click="false"
+              :capture-focus="false"
+              content-class="df-component"
               activator="parent"
               :activator-props="fieldMenuActivatorProps"
               :content-props="
@@ -170,7 +168,8 @@ const currentLocale = computed(
   () => props.locale ?? unref(settings.dateTimeLocale) ?? unref(DateTimeLocaleConfig.dateTimeLocale),
 );
 const firstDayOfWeek = computed(() => currentLocale.value.options?.weekStartsOn ?? 1);
-// a typed date or time that cannot be read leaves the value as it is and reports an error until it is corrected
+// a typed date or time that cannot be read leaves the value as it is and reports an error until it is corrected; a
+// bound value that cannot be read reports one until it is replaced
 const dateInvalid = ref(false);
 const timeInvalid = ref(false);
 const invalidDateError = new ValidationError(namespaced('invalid_date'), {}, 'Not a valid date.', 'application');
@@ -191,10 +190,9 @@ const shownInputErrors = computed(() => [...(props.errors ?? []), ...inputErrors
 const { inputType, displayFormatDate, displayFormatTime } = toRefs(props);
 
 // The zone of the value's wall-clock time: 'wall' (no offset), an IANA name, or undefined for the browser's zone.
-// Time mode is always 'wall', date mode always the browser's zone.
+// Date and time modes are always 'wall': a date mode value is read by its date part as written.
 const zone = computed(() => {
-  if (inputType.value === 'time') return 'wall';
-  if (inputType.value === 'date') return undefined;
+  if (inputType.value !== 'datetime') return 'wall';
   const timeZone = props.timeZone ?? settings.timeZone;
   return timeZone == null || timeZone === 'wall' || isKnownTimeZone(timeZone) ? timeZone : undefined;
 });
@@ -266,6 +264,21 @@ function closeMenu(which: DateTimePart) {
   dropdown.value = '';
 }
 
+// The focus stays in the field while its picker is open, and the menu does not capture it (`capture-focus`). A click
+// on a day of the date picker focuses the day's button; the focus returns to the field. Focus that moves to another
+// element closes the picker once it has arrived there: closed earlier, the menu returns the focus to the field.
+function onPartBlur(which: DateTimePart, event: FocusEvent, blur: () => void) {
+  const target = event.relatedTarget as HTMLElement | null;
+  if (target && document.getElementById(popupId(which))?.contains(target)) {
+    (event.target as HTMLElement).focus({ preventScroll: true });
+    return;
+  }
+  if (target) setTimeout(() => closeMenu(which));
+  else closeMenu(which);
+  commitPart(which);
+  blur();
+}
+
 const { viewChanged, saveOnDoubleClick } = usePickerDoubleClick();
 
 function clear() {
@@ -300,12 +313,81 @@ function wallTimeOf(time: string) {
   return match && `${match[1]}:${match[2]}:${match[3] ?? '00'}`;
 }
 
-// The naive value of a date part and a time part, null where they are not in ISO form. 'wall' takes them as written,
-// an IANA zone and the browser's zone move a time they skip forward by the gap.
+// whether a naive value names a day and a time that exist (not 2026-02-30, not 25:00)
+function isExistingNaive(naive: string) {
+  const fields = naive.split(/[-T:]/).map(Number);
+  const [year, month, day, hours, minutes, seconds] = fields;
+  const date = new Date(Date.UTC(year, month - 1, day, hours, minutes, seconds));
+  date.setUTCFullYear(year, month - 1, day);
+  const parsed = [date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate()];
+  return [...parsed, date.getUTCHours(), date.getUTCMinutes(), date.getUTCSeconds()].every((f, i) => f === fields[i]);
+}
+
+const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+const timePattern = /^\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-](?:[01]\d|2[0-3])(?::?[0-5]\d)?)?$/i;
+// whether a `YYYY-MM-DD` date names a day that exists
+const isExistingDay = (date: string) => datePattern.test(date) && isExistingNaive(`${date}T00:00:00`);
+// `HH:mm:ss` of a time that is in ISO form and exists, null for any other text
+function existingTime(time: string) {
+  const wall = timePattern.test(time) && wallTimeOf(time);
+  return wall && isExistingNaive(`2000-01-01T${wall}`) ? wall : null;
+}
+
+// A bound value that cannot be read: why, the part whose error it reports, and the text each part shows. Datetime mode
+// shows the date and the time as written, or the whole value as the date where its date cannot be read; date and time
+// modes show the whole value.
+interface Unreadable {
+  reason: string;
+  part: DateTimePart;
+  date: string;
+  time: string;
+}
+
+function unreadableValue(value: string, reason: string, part: DateTimePart, date = value, time = ''): Unreadable {
+  const mode = unref(inputType);
+  if (mode === 'datetime') return { reason, part, date, time };
+  return { reason, part: mode, date: mode === 'date' ? value : '', time: mode === 'time' ? value : '' };
+}
+
+// a bound value that is not a date, or in time mode not a time
+const notReadable = (value: string) =>
+  unref(inputType) === 'time'
+    ? unreadableValue(value, 'it is not a time', 'time')
+    : unreadableValue(value, 'it is not a date', 'date');
+
+// why a bound value cannot be read, null where its form and the day and time it names are those of a value
+function unreadableOf(value: string): Unreadable | null {
+  const unreadable = (reason: string, part: DateTimePart, date = value, time = '') =>
+    unreadableValue(value, reason, part, date, time);
+  if (unref(inputType) === 'time') {
+    if (!timePattern.test(value)) return unreadable('it is not a time', 'time');
+    return existingTime(value) ? null : unreadable('the time does not exist', 'time');
+  }
+  const separator = value.search(/[T ]/);
+  const date = separator < 0 ? value : value.slice(0, separator);
+  const time = separator < 0 ? '' : value.slice(separator + 1);
+  if (!datePattern.test(date)) return unreadable('it is not a date', 'date');
+  if (time && !timePattern.test(time)) return unreadable('it is not a date', 'time', date, time);
+  if (!isExistingDay(date)) return unreadable('the day does not exist', 'date', date, time);
+  if (time && !existingTime(time)) return unreadable('the time does not exist', 'time', date, time);
+  return null;
+}
+
+// the naive value an edit of an unreadable value starts from: its date and time where they can be read, else the
+// current ones
+function unreadableBase(problem: Unreadable) {
+  const [nowDate, nowTime] = isoParts(nowNaive());
+  return `${isExistingDay(problem.date) ? problem.date : nowDate}T${existingTime(problem.time) ?? nowTime}`;
+}
+
+// The naive value of a date part and a time part, null where they are not in ISO form or name a day or a time that
+// does not exist. 'wall' takes them as written, an IANA zone and the browser's zone move a time they skip forward by
+// the gap.
 function naiveFromParts(vif: string[]) {
   if (zone.value == null) return formatNaive(new Date(`${vif[0]}T${vif[1]}`));
   const time = wallTimeOf(vif[1]);
-  const naive = /^\d{4}-\d{2}-\d{2}$/.test(vif[0]) && time ? `${vif[0]}T${time}` : null;
+  const written = /^\d{4}-\d{2}-\d{2}$/.test(vif[0]) && time ? `${vif[0]}T${time}` : null;
+  const naive = written && isExistingNaive(written) ? written : null;
   return naive && ianaZone.value ? fromWallClock(naive, ianaZone.value).naive : naive;
 }
 
@@ -314,7 +396,10 @@ const hasOffset = (value: string) => /(?:Z|[+-]\d{2}(?::?\d{2})?)$/i.test(value.
 // the naive value of a bound value: its wall-clock time in the value's zone
 function naiveOfValue(value: string) {
   if (unref(inputType) === 'time') return naiveFromParts(mergeParts(nowNaive(), `T${value}`, 1));
-  if (zone.value == null) return formatNaive(parseISO(value));
+  if (zone.value == null) {
+    const date = parseISO(value);
+    return Number.isNaN(date.getTime()) ? null : formatNaive(date);
+  }
   if (!ianaZone.value || !hasOffset(value)) return naiveFromParts(isoParts(value));
   const instant = parseISO(value).getTime();
   return Number.isNaN(instant) ? null : wallClockIn(instant, ianaZone.value);
@@ -330,22 +415,39 @@ function valueOfNaive(naive: string) {
   return naive + format(new Date(naive), 'XXX');
 }
 
-// Reading the field's value (dateOrTimeIdx -1) only sets what the control shows: the field keeps the string it holds
-// until the user edits the date or the time. parseISO reads a date without a time as local midnight, where the Date
-// constructor reads it as UTC midnight and shows the previous day west of Greenwich.
-function setValueISOFull(newISOValue: string | null, dateOrTimeIdx: number) {
-  if (newISOValue == null) {
-    valueISOFull.value = null;
-  } else if (dateOrTimeIdx === -1) {
-    valueISOFull.value = naiveOfValue(newISOValue);
-  } else {
-    const naive = naiveFromParts(mergeParts(valueISOFull.value ?? nowNaive(), newISOValue, dateOrTimeIdx));
-    valueISOFull.value = naive;
-    if (naive != null) value.value = valueOfNaive(naive);
+// the bound value that cannot be read, null while the value can be read or is empty
+const unreadable = ref<Unreadable | null>(null);
+// the unreadable bound value last reported with console.error
+let reportedValue: string | null = null;
+
+// Reading the field's value only sets what the control shows: the field keeps the string it holds until the user edits
+// the date or the time. parseISO reads a date without a time as local midnight, where the Date constructor reads it as
+// UTC midnight and shows the previous day west of Greenwich.
+function readValue(boundValue: unknown) {
+  // a bound value that is not a string (a Date, a number) is not a date
+  const bound = boundValue == null || boundValue === '' ? null : String(boundValue);
+  const unreadableForm = bound && (typeof boundValue === 'string' ? unreadableOf(bound) : notReadable(bound));
+  valueISOFull.value = bound && !unreadableForm ? naiveOfValue(bound) : null;
+  const unread = bound && valueISOFull.value == null;
+  // a value in that form that still cannot be read is not a date
+  unreadable.value = unreadableForm || (unread ? notReadable(bound) : null);
+  if (unreadable.value && bound !== reportedValue) {
+    const name = vuetifyBindings.value.label || vuetifyBindings.value.name;
+    const field = name ? `DfDateTime "${name}"` : 'DfDateTime';
+    console.error(`${field} cannot read its value ${JSON.stringify(bound)}: ${unreadable.value.reason}.`);
   }
+  reportedValue = unreadable.value ? bound : null;
 }
 
-watch([value, zone], ([newValue]) => setValueISOFull(newValue, -1), { immediate: true });
+// the value of an edit of the date part (dateOrTimeIdx 0) or the time part (1), written where it names a date and time
+function setValueISOFull(newISOValue: string, dateOrTimeIdx: number) {
+  const base = valueISOFull.value ?? (unreadable.value ? unreadableBase(unreadable.value) : nowNaive());
+  const naive = naiveFromParts(mergeParts(base, newISOValue, dateOrTimeIdx));
+  valueISOFull.value = naive;
+  if (naive != null) value.value = valueOfNaive(naive);
+}
+
+watch([value, zone], ([newValue]) => readValue(newValue), { immediate: true });
 
 // A Date whose local date and time are those of a wall-clock value. Where the browser's zone skips that time, it is
 // the same time on a following day.
@@ -440,7 +542,7 @@ function onKeydown(event: KeyboardEvent) {
     else commitPart(which);
   } else if (event.key === ' ') {
     // the text as shown opens the picker; text being typed takes the space
-    if (partText[which].value !== partDisplay[which].value) return;
+    if (partText[which].value !== shownText(which)) return;
     handled();
     dropdown.value = which;
   } else if (event.key === 'Escape' && shown) {
@@ -490,6 +592,8 @@ const display = (displayFormat: Ref<string>, source: Ref<Date | null>) =>
 const dateDisplay = display(displayFormatDate, valueAsDate);
 const timeDisplay = display(displayFormatTime, valueAsTimeDate);
 const partDisplay = { date: dateDisplay, time: timeDisplay };
+// the text a part shows for the bound value: formatted, or as written where the value cannot be read
+const shownText = (which: DateTimePart) => unreadable.value?.[which] ?? partDisplay[which].value;
 
 // The fields hold the text as typed; it is read into the value when the field loses focus or on Enter, and replaced
 // by the formatted value once it is read or the value changes.
@@ -505,19 +609,30 @@ const parts = computed(() =>
   ].filter((part) => [part.which, 'datetime'].includes(unref(inputType))),
 );
 
+// a bound value that cannot be read reports the error of the part it shows wrong
 function showValue() {
-  dateText.value = dateDisplay.value;
-  timeText.value = timeDisplay.value;
-  dateInvalid.value = false;
-  timeInvalid.value = false;
+  dateText.value = shownText('date');
+  timeText.value = shownText('time');
+  dateInvalid.value = unreadable.value?.part === 'date';
+  timeInvalid.value = unreadable.value?.part === 'time';
 }
-watch([dateDisplay, timeDisplay], showValue, { immediate: true });
+watch([dateDisplay, timeDisplay, unreadable], showValue, { immediate: true });
 
-watch([dateInvalid, timeInvalid], ([date, time]) => {
-  if (!props.control) return;
-  setInputError(props.control, invalidDateError.code, date ? invalidDateError : null);
-  setInputError(props.control, invalidTimeError.code, time ? invalidTimeError : null);
-});
+// a control that is replaced gives up the errors to the control that replaces it
+watch(
+  [dateInvalid, timeInvalid, () => props.control],
+  ([date, time, control], previous) => {
+    const previousControl = previous?.[2];
+    if (previousControl && previousControl !== control) {
+      setInputError(previousControl, invalidDateError.code, null);
+      setInputError(previousControl, invalidTimeError.code, null);
+    }
+    if (!control) return;
+    setInputError(control, invalidDateError.code, date ? invalidDateError : null);
+    setInputError(control, invalidTimeError.code, time ? invalidTimeError : null);
+  },
+  { immediate: true },
+);
 
 function clearFromText() {
   value.value = null;
@@ -539,7 +654,12 @@ const partInvalid = { date: dateInvalid, time: timeInvalid };
 
 function commitPart(which: DateTimePart) {
   const text = partText[which];
-  if (vuetifyBindings.value.readonly || text.value === partDisplay[which].value) return;
+  if (vuetifyBindings.value.readonly) return;
+  // the text shown for the value, typed again after text that is not read, removes that text's error
+  if (text.value === shownText(which)) {
+    partInvalid[which].value = unreadable.value?.part === which;
+    return;
+  }
   if (!text.value.trim()) {
     clearFromText();
     return;

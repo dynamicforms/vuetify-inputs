@@ -577,7 +577,7 @@ describe('input-base', () => {
         await nextTick();
 
         expect(density.value).toBe('comfortable');
-        expect(densityClass.value).toBe('df-density-comfortable');
+        expect(densityClass.value).toBe('df-component df-density-comfortable');
       });
 
       it('boundDensity converts inline to default', () => {
@@ -595,7 +595,7 @@ describe('input-base', () => {
       it('densityClass returns correct class name', () => {
         const { densityClass } = base({ density: 'compact' });
 
-        expect(densityClass.value).toBe('df-density-compact');
+        expect(densityClass.value).toBe('df-component df-density-compact');
       });
     });
 

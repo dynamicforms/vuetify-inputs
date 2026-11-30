@@ -3,6 +3,7 @@ import StarterKit from '@tiptap/starter-kit';
 import { Editor } from '@tiptap/vue-3';
 import { mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
+import { CachedIcon } from 'vue-cached-icon';
 
 import { translateStrings } from '../translations';
 
@@ -43,6 +44,19 @@ describe('RtfToolbar heading dropdown', () => {
     await nextTick();
 
     expect(wrapper.text()).toContain('Odstavek');
+
+    editor.destroy();
+  });
+});
+
+describe('RtfToolbar icons', () => {
+  it('draws the dropdown chevrons with cached-icon, not with an icon font', () => {
+    const editor = makeEditor();
+    const wrapper = mountToolbar(editor);
+
+    expect(wrapper.find('.mdi').exists()).toBe(false);
+    const names = wrapper.findAllComponents(CachedIcon).map((icon) => icon.props('name'));
+    expect(names.filter((name) => name === 'mdi-chevron-down')).toHaveLength(2);
 
     editor.destroy();
   });
@@ -158,6 +172,65 @@ describe('RtfToolbar button groups', () => {
 
     await click(wrapper, 'Numbered list');
     expect(editor.isActive('orderedList')).toBe(true);
+
+    editor.destroy();
+  });
+});
+
+describe('RtfToolbar of a read-only or disabled field', () => {
+  // a click dispatched to a disabled button still runs its handler
+  it('edits nothing on a click dispatched to its buttons while read-only or disabled', async () => {
+    for (const mode of [{ readonly: true }, { disabled: true }]) {
+      const editor = makeEditor();
+      editor.setEditable(false, false);
+      editor.commands.setTextSelection({ from: 1, to: 6 });
+      const wrapper = mount(RtfToolbar, { props: { editor, ...mode } });
+      await nextTick();
+      const before = editor.getHTML();
+
+      for (const title of ['Horizontal line', 'Block quote', 'Bold', 'Bulleted list', 'Align centre']) {
+        const button = wrapper.find(`button[title="${title}"], button[aria-label="${title}"]`);
+        button.element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        await nextTick();
+      }
+
+      expect(editor.getHTML()).toBe(before);
+      editor.destroy();
+    }
+  });
+
+  it('keeps Select all enabled while read-only and selects the content with it', async () => {
+    const editor = makeEditor();
+    editor.setEditable(false, false);
+    editor.commands.setTextSelection(1);
+    const wrapper = mount(RtfToolbar, { props: { editor, readonly: true } });
+    await nextTick();
+
+    const selectAll = wrapper.find('button[title="Select all"]');
+    expect(selectAll.attributes('disabled')).toBeUndefined();
+    expect(wrapper.find('button[title="Horizontal line"]').attributes('disabled')).toBeDefined();
+    expect(wrapper.classes()).not.toContain('rtf-toolbar--disabled');
+
+    await selectAll.trigger('click');
+    expect(editor.state.selection.empty).toBe(false);
+
+    editor.destroy();
+  });
+
+  it('disables and dims every button, Select all included, while disabled', async () => {
+    const editor = makeEditor();
+    editor.setEditable(false, false);
+    editor.commands.setTextSelection(1);
+    const wrapper = mount(RtfToolbar, { props: { editor, disabled: true } });
+    await nextTick();
+
+    expect(wrapper.classes()).toContain('rtf-toolbar--disabled');
+    const buttons = wrapper.findAll('button');
+    expect(buttons.length).toBeGreaterThan(20);
+    expect(buttons.every((button) => button.attributes('disabled') !== undefined)).toBe(true);
+
+    wrapper.find('button[title="Select all"]').element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(editor.state.selection.empty).toBe(true);
 
     editor.destroy();
   });

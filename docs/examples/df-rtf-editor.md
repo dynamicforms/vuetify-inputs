@@ -55,6 +55,12 @@ In addition to [common props from InputBase](./input-base), this component suppo
   - Pasting from Word or Google Docs: formatting, embedded images and tables are pasted as structured content,
     without the source application's markup
 
+## Read-only and disabled
+
+A read-only or disabled editor is not editable and shows no selection popup. While read-only, the toolbar's Select all
+button stays enabled: it selects the whole content for copying, and every other button is disabled. While disabled,
+the whole toolbar is disabled and dimmed. See [Access](./input-base#access).
+
 ## Events
 
 This component emits the [common events of InputBase](./input-base#events).
@@ -69,6 +75,10 @@ so HTML rendered outside this component (a public page, a PDF export, a template
 `li p, td p, th p { margin: 0; }` in its stylesheet; otherwise the browser's default paragraph margin adds space to
 every list item and cell. `<df-rtf-editor>`'s editing surface has this rule. See also the
 [migration guide](/guide/migration#list-items-and-table-cells-wrap-their-text-in-a-p-now).
+
+The component writes the value only when the user edits the content. A click into the editor writes nothing, also
+where the editor adds an empty paragraph after a document that ends with a list, a table or another block that is not
+a paragraph; the first edit writes the value with that paragraph (`<p></p>`) at the end.
 
 ## Custom Styles
 

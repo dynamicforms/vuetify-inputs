@@ -14,6 +14,8 @@
 - Deletion of a temporary upload when the field is cleared or another upload replaces it
 - Downloading the file currently held by the field, where `comms` implements `getDownloadUrl`
 - Periodic touches that keep the uploaded file on the backend
+- Dropping a file on the field or pasting one into the focused field uploads it; a disabled or read-only field takes
+  neither
 - Labels, hints and error messages
 - Backend communication through the `FileComms` interface
 

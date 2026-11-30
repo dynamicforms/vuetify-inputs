@@ -1,7 +1,7 @@
 <template>
   <div
     v-if="actionsRef.length > 0"
-    class="text-end df-actions"
+    class="text-end df-component df-actions"
     :class="{
       'df-actions--simple': simple,
       'button-group': showAsGroup === 'grouped' || showAsGroup === 'grouped-no-borders',
@@ -112,7 +112,7 @@ function defaultActionColor(options: ActionRenderOptions): string | undefined {
 .df-actions.button-group .df-action-simple {
   border: none;
   border-radius: 0;
-  margin: 0 !important;
+  margin: 0;
   padding: 0 0.25em;
 }
 .df-actions.button-group .v-btn:first-child,
@@ -132,8 +132,8 @@ function defaultActionColor(options: ActionRenderOptions): string | undefined {
 .df-actions.button-group.with-border .df-action-simple:not(:first-child) {
   border-inline-start: 0.1em solid currentColor;
 }
-.df-actions .v-btn:not(:first-child),
-.df-actions .df-action-simple:not(:first-child) {
+.df-actions:not(.button-group) .v-btn:not(:first-child),
+.df-actions:not(.button-group) .df-action-simple:not(:first-child) {
   margin-left: 0.5em;
 }
 .df-action-simple {

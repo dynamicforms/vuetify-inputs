@@ -167,7 +167,7 @@ error state and keeps the message row rendered; the text in the row is rendered 
   <df-input-hint :errors="form.errors" />
 
   <!-- A plain string, with classes of its own -->
-  <df-input-hint message="Amounts are in euro" message-classes="text-medium-emphasis text-caption" />
+  <df-input-hint message="Amounts are in euro" message-classes="text-medium-emphasis text-body-small" />
 
   <!-- Markdown -->
   <df-input-hint :message="new MdString('Amounts are in **euro**')" />

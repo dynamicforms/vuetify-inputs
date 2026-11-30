@@ -33,6 +33,7 @@
         :activator-props="fieldMenuActivatorProps"
         :content-props="dialogPopupContentProps(popupId, { 'aria-label': vuetifyBindings.label })"
         min-width="0"
+        content-class="df-component"
       >
         <v-confirm-edit
           :model-value="value"

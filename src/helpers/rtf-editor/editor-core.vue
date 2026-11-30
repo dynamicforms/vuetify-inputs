@@ -1,6 +1,13 @@
 <template>
   <div class="editor-container">
-    <rtf-toolbar v-if="clientRendered" :ref="setToolbar" :editor="editor" :button-size="toolbarButtonSize" />
+    <rtf-toolbar
+      v-if="clientRendered"
+      :ref="setToolbar"
+      :editor="editor"
+      :button-size="toolbarButtonSize"
+      :readonly="!editable"
+      :disabled="disabled"
+    />
     <editor-content v-if="clientRendered" class="editor-container__editor" :editor="editor" />
     <!-- on the server, and until it renders in the browser, the value's text -->
     <div v-else class="editor-container__editor">{{ valueText }}</div>
@@ -58,7 +65,10 @@ const props = withDefaults(
   defineProps<{
     modelValue?: string;
     minHeight?: string;
+    /** The content is not editable. */
     readonly?: boolean;
+    /** The content is not editable and the toolbar is disabled as a whole. */
+    disabled?: boolean;
     toolbarButtonSize?: VuetifyButtonSize;
     fontFamily?: string;
     /** Attributes of the editable element, such as its ARIA attributes; an undefined value sets none. */
@@ -68,6 +78,7 @@ const props = withDefaults(
     modelValue: '',
     minHeight: '7em',
     readonly: false,
+    disabled: false,
     toolbarButtonSize: 'small',
     fontFamily: 'inherit',
     contentAttributes: () => ({}),
@@ -107,9 +118,11 @@ watch(
 onBeforeUnmount(() => toolbarResizeObserver?.disconnect());
 
 // ProseMirror writes every attribute it is given, an undefined one as the text "undefined"
+const editable = computed(() => !props.readonly && !props.disabled);
+
 const editableAttributes = computed(() => {
   const attributes: Record<string, string> = { class: 'rtf-content', 'aria-multiline': 'true' };
-  if (props.readonly) attributes['aria-readonly'] = 'true';
+  if (!editable.value) attributes['aria-readonly'] = 'true';
   Object.entries(props.contentAttributes).forEach(([name, attrValue]) => {
     if (attrValue !== undefined) attributes[name] = attrValue;
   });
@@ -118,7 +131,7 @@ const editableAttributes = computed(() => {
 
 const editor = useEditor({
   content: props.modelValue,
-  editable: !props.readonly,
+  editable: editable.value,
   extensions: [
     StarterKit.configure({ link: false }),
     LinkWithDownload.configure({ openOnClick: false, autolink: true, defaultProtocol: 'https' }),
@@ -150,7 +163,9 @@ const editor = useEditor({
     handlePaste: createImagePasteHandler(() => editor.value),
   },
   // a cleared document is one empty paragraph ('<p></p>'); it is emitted as '', which Required rejects
-  onUpdate: ({ editor: instance }) => {
+  onUpdate: ({ editor: instance, transaction }) => {
+    // only plugins changed the document (the trailing paragraph appended after a click): the user edited nothing
+    if (!transaction.docChanged) return;
     emit('update:modelValue', instance.isEmpty ? '' : instance.getHTML());
   },
 });
@@ -169,11 +184,8 @@ watch(
 
 // setEditable emits an `update` unless told not to: it would write the editor's serialisation of the value, which
 // differs from the value as written (`<b>` read back as `<strong>`), into the field the user has not edited
-watch(
-  () => props.readonly,
-  (readonly) => editor.value?.setEditable(!readonly, false),
-);
-watch(editor, (instance) => instance?.setEditable(!props.readonly, false));
+watch(editable, (value) => editor.value?.setEditable(value, false));
+watch(editor, (instance) => instance?.setEditable(editable.value, false));
 
 watch(editableAttributes, () => {
   const instance = editor.value;
@@ -200,18 +212,28 @@ const bubbleState = computed(() => {
   };
 });
 
-// not shown for a NodeSelection (image, table, rule): text formatting does not apply to a selected node
-function bubbleShouldShow({ state }: { state: { selection: { empty: boolean } } }) {
+// not shown in a read-only editor, nor for a NodeSelection (image, table, rule): text formatting does not apply to a
+// selected node
+function bubbleShouldShow({
+  editor: instance,
+  state,
+}: {
+  editor: { isEditable: boolean };
+  state: { selection: { empty: boolean } };
+}) {
+  if (!editable.value || !instance.isEditable) return false;
   return !state.selection.empty && !(state.selection instanceof NodeSelection);
 }
 
+// the bubble menu's buttons edit nothing while the editor is read-only
 function toggle(command: 'toggleBold' | 'toggleItalic' | 'toggleBulletList' | 'toggleOrderedList') {
-  editor.value?.chain().focus()[command]().run();
+  if (!editable.value || !editor.value?.isEditable) return;
+  editor.value.chain().focus()[command]().run();
 }
 
 function toggleBubbleLink() {
   const instance = editor.value;
-  if (!instance) return;
+  if (!instance || !editable.value || !instance.isEditable) return;
   if (instance.isActive('link')) {
     instance.chain().focus().unsetLink().run();
     return;
@@ -223,12 +245,6 @@ function toggleBubbleLink() {
 </script>
 
 <style>
-@media print {
-  body {
-    margin: 0 !important;
-  }
-}
-
 .editor-container {
   font-family: v-bind(fontFamily);
   width: 100%;
@@ -244,8 +260,41 @@ function toggleBubbleLink() {
   outline: none;
 }
 
-.rtf-content p {
+/* the editor sets the spacing of its content; the application's base styles do not reach it */
+.rtf-content :is(h1, h2, h3, h4, h5, h6) {
+  margin: 0 0 0.5em;
+}
+
+.rtf-content :is(p, ul, ol, blockquote, pre, table) {
   margin: 0 0 1em;
+}
+
+.rtf-content :is(ul, ol) {
+  padding: 0 0 0 1.5em;
+}
+
+.rtf-content blockquote {
+  padding: 0 1.5em;
+  border-left: 5px solid rgba(var(--v-border-color), var(--v-border-opacity));
+}
+
+.rtf-content pre {
+  padding: 0.5em 0.75em;
+  overflow-x: auto;
+}
+
+.rtf-content hr {
+  margin: 1em 0;
+  border: 0;
+  border-top: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+}
+
+/* no space below the last block (also a table in its resize wrapper), the last block of a quote and a nested list */
+.rtf-content > :last-child,
+.rtf-content > .tableWrapper:last-child > table,
+.rtf-content blockquote > :last-child,
+.rtf-content li :is(ul, ol) {
+  margin-bottom: 0;
 }
 
 /* paragraphs inside list items and table cells have no margin */

@@ -1,10 +1,11 @@
-/* styles shared by the demos in docs/components */
+/* styles shared by the demos in docs/components; the page styles do not reach inside .demo-container */
 .demo-container {
   margin: 1rem 0;
 }
 
 .demo-container pre {
-  background-color: rgba(var(--v-theme-on-surface), 0.04);
+  background-color: color-mix(in srgb, rgb(var(--v-theme-on-surface)) 4%, transparent);
+  margin: 0;
   padding: 0.5rem;
   border-radius: 4px;
   max-height: 100px;
@@ -20,11 +21,6 @@
 
 .demo-error-text {
   color: #ff5252;
-}
-
-/* VitePress gives every hr in a page a margin; v-number-input draws its control separators as hr */
-.demo-container .v-number-input hr {
-  margin: 0 !important;
 }
 
 /* a swatch of the colour a df-color holds or previews */

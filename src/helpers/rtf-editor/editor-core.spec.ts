@@ -70,6 +70,113 @@ describe('EditorCore writes only what the user edits', () => {
   });
 });
 
+describe('EditorCore after a click without an edit', () => {
+  const list = '<ul><li><p>one</p></li></ul>';
+
+  it('writes nothing when the caret moves in a document that ends with a list', async () => {
+    const { wrapper, vm } = await mountEditor(list);
+
+    vm.editor.commands.setTextSelection(3);
+    await flushPromises();
+
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined();
+  });
+
+  it('writes nothing when the caret moves in a read-only editor', async () => {
+    const { wrapper, vm } = await mountEditor(list);
+    await wrapper.setProps({ readonly: true });
+
+    vm.editor.commands.setTextSelection(3);
+    await flushPromises();
+
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined();
+  });
+
+  it('writes the value once the user types', async () => {
+    const { wrapper, vm } = await mountEditor(list);
+
+    vm.editor.commands.setTextSelection(3);
+    vm.editor.commands.insertContent('x');
+    await flushPromises();
+
+    expect(wrapper.emitted('update:modelValue')?.at(-1)?.[0]).toContain('<p>xone</p>');
+  });
+});
+
+describe('EditorCore toolbar of a read-only or disabled editor', () => {
+  it('is disabled while the editor is disabled and enabled again with it', async () => {
+    const { wrapper } = await mountEditor('<p>hello</p>');
+    const toolbar = () => wrapper.find('.rtf-toolbar');
+    const horizontalLine = () => wrapper.find('.rtf-toolbar [title="Horizontal line"]');
+
+    await wrapper.setProps({ disabled: true });
+    await flushPromises();
+    expect(toolbar().classes()).toContain('rtf-toolbar--disabled');
+    expect(horizontalLine().attributes('disabled')).toBeDefined();
+    expect(wrapper.findAll('.rtf-toolbar button').every((button) => button.attributes('disabled') !== undefined)).toBe(
+      true,
+    );
+
+    await wrapper.setProps({ disabled: false });
+    await flushPromises();
+    expect(toolbar().classes()).not.toContain('rtf-toolbar--disabled');
+    expect(horizontalLine().attributes('disabled')).toBeUndefined();
+  });
+
+  it('keeps only Select all enabled while the editor is read-only', async () => {
+    const { wrapper } = await mountEditor('<p>hello</p>');
+
+    await wrapper.setProps({ readonly: true });
+    await flushPromises();
+    const enabled = wrapper
+      .findAll('.rtf-toolbar button')
+      .filter((button) => button.attributes('disabled') === undefined);
+    expect(enabled.map((button) => button.attributes('title'))).toEqual(['Select all']);
+  });
+
+  it('makes the content not editable while the editor is disabled', async () => {
+    const { wrapper, vm } = await mountEditor('<p>hello</p>');
+
+    await wrapper.setProps({ disabled: true });
+    await flushPromises();
+    expect(vm.editor.isEditable).toBe(false);
+    expect(wrapper.find('.rtf-content').attributes('aria-readonly')).toBe('true');
+  });
+});
+
+describe('EditorCore bubble menu of a read-only or disabled editor', () => {
+  type BubbleVm = {
+    editor: Editor;
+    bubbleShouldShow(props: { editor: Editor; state: Editor['state'] }): boolean;
+    toggle(command: 'toggleBold'): void;
+  };
+
+  it.each([{ readonly: true }, { disabled: true }])('is not shown for a text selection with %o', async (mode) => {
+    const { wrapper, vm: core } = await mountEditor('<p>hello world</p>');
+    const vm = core as unknown as BubbleVm;
+    vm.editor.commands.setTextSelection({ from: 1, to: 6 });
+    expect(vm.bubbleShouldShow({ editor: vm.editor, state: vm.editor.state })).toBe(true);
+
+    await wrapper.setProps(mode);
+    await flushPromises();
+    expect(vm.bubbleShouldShow({ editor: vm.editor, state: vm.editor.state })).toBe(false);
+  });
+
+  it.each([{ readonly: true }, { disabled: true }])('its buttons edit nothing with %o', async (mode) => {
+    const { wrapper, vm: core } = await mountEditor('<p>hello world</p>');
+    const vm = core as unknown as BubbleVm;
+    vm.editor.commands.setTextSelection({ from: 1, to: 6 });
+    await wrapper.setProps(mode);
+    await flushPromises();
+
+    vm.toggle('toggleBold');
+    await flushPromises();
+
+    expect(vm.editor.getHTML()).toBe('<p>hello world</p>');
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined();
+  });
+});
+
 describe('EditorCore bubble menu link prompt', () => {
   it('prompts for a URL using the translated LinkUrl label', async () => {
     const { vm } = await mountEditor('<p>hello world</p>');

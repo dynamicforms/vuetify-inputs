@@ -1,6 +1,6 @@
 import { Field, Group, ValueChangedAction } from '@dynamicforms/vue-forms';
 import { flushPromises, mount } from '@vue/test-utils';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, h, nextTick, ref, toRaw } from 'vue';
 import { createVuetify } from 'vuetify';
 import * as components from 'vuetify/components';
@@ -12,6 +12,9 @@ import { withPlugins } from '@/test-utils/plugins';
 
 const ALL_CHOICES: SelectChoice[] = [1, 2, 3, 4].map((id) => ({ id, text: `Choice ${id}` }));
 // A search returns at most this many choices, the way a paginated endpoint does: not every choice is loaded by one.
+// the search input; the select also renders a hidden input for each chosen value
+const SEARCH_INPUT = 'input:not([type="hidden"])';
+
 const PAGE_SIZE = 3;
 
 /**
@@ -250,7 +253,7 @@ describe('DfSelect', () => {
       mount(DfSelect, { props: { label: 'Select', ...props }, attrs, attachTo: document.body });
     // the text of the elements the input's aria-describedby names, in order
     const description = (wrapper: ReturnType<typeof mountSelect>) =>
-      (wrapper.find('input').attributes('aria-describedby') ?? '')
+      (wrapper.find(SEARCH_INPUT).attributes('aria-describedby') ?? '')
         .split(/\s+/)
         .filter(Boolean)
         .map((id) => document.getElementById(id)?.textContent?.trim());
@@ -275,7 +278,7 @@ describe('DfSelect', () => {
       const wrapper = mountWithAttrs({ modelValue: null, choices: ALL_CHOICES });
       await flushPromises();
 
-      expect(wrapper.find('input').attributes('aria-describedby')).toBeUndefined();
+      expect(wrapper.find(SEARCH_INPUT).attributes('aria-describedby')).toBeUndefined();
       wrapper.unmount();
     });
 
@@ -302,7 +305,7 @@ describe('DfSelect', () => {
       );
       await flushPromises();
 
-      const input = wrapper.find('input');
+      const input = wrapper.find(SEARCH_INPUT);
       expect(input.attributes('aria-description')).toBe('Stop search');
       expect(input.attributes('aria-keyshortcuts')).toBe('Alt+S');
       expect(wrapper.find('.v-input').attributes('aria-description')).toBeUndefined();
@@ -331,6 +334,66 @@ describe('DfSelect', () => {
       control.value = ['a', 'b'];
       await flushPromises();
       expect(control.value).toEqual(['a', 'b']);
+    });
+  });
+
+  describe('leaving the field', () => {
+    const outside = () => {
+      const button = document.createElement('button');
+      document.body.appendChild(button);
+      return button;
+    };
+
+    // focuses the input, opens the menu, clicks the option with `text`, then moves the focus out of the field
+    async function pickAndLeave(wrapper: ReturnType<typeof mountSelect>, text: string) {
+      const input = wrapper.find(SEARCH_INPUT).element as HTMLInputElement;
+      input.focus();
+      await wrapper.find('.v-field').trigger('mousedown');
+      await flushPromises();
+      const option = Array.from(document.querySelectorAll<HTMLElement>('.v-overlay-container [role="option"]')).find(
+        (el) => el.textContent?.includes(text),
+      );
+      expect(option, `option ${text}`).toBeDefined();
+      option!.click();
+      await flushPromises();
+      const button = outside();
+      button.focus();
+      await flushPromises();
+      button.remove();
+    }
+
+    it.each([
+      { allowNull: true, multiple: false, allowTags: false },
+      { allowNull: false, multiple: false, allowTags: false },
+      { allowNull: true, multiple: true, allowTags: false },
+      { allowNull: false, multiple: true, allowTags: false },
+      { allowNull: true, multiple: false, allowTags: true },
+      { allowNull: false, multiple: false, allowTags: true },
+      { allowNull: true, multiple: true, allowTags: true },
+      { allowNull: false, multiple: true, allowTags: true },
+    ])('keeps the picked choice once the focus leaves the field (%o)', async (variant) => {
+      const control = new Field<any>({ value: variant.multiple ? [] : null });
+      const wrapper = mountAttached({ control, choices: ALL_CHOICES, ...variant });
+      await flushPromises();
+
+      await pickAndLeave(wrapper, 'Choice 2');
+
+      expect(control.value).toEqual(variant.multiple ? [2] : 2);
+      expect(chipTexts(wrapper)).toEqual(['Choice 2']);
+      wrapper.unmount();
+    });
+
+    it.each([false, true])('keeps the picked choice of a select with fetchChoices (multiple %s)', async (multiple) => {
+      const fetchChoices = vi.fn(async () => ALL_CHOICES);
+      const control = new Field<any>({ value: multiple ? [] : null });
+      const wrapper = mountAttached({ control, fetchChoices, multiple, allowNull: false });
+      await flushPromises();
+
+      await pickAndLeave(wrapper, 'Choice 3');
+
+      expect(control.value).toEqual(multiple ? [3] : 3);
+      expect(chipTexts(wrapper)).toEqual(['Choice 3']);
+      wrapper.unmount();
     });
   });
 
@@ -365,6 +428,749 @@ describe('DfSelect', () => {
 
       expect(closeButtons(wrapper)).toEqual([false]);
       expect(control.value).toEqual(['a']);
+    });
+
+    // opens the menu and clicks the option with `text`; the option of a chosen choice toggles it off
+    async function clickOption(wrapper: ReturnType<typeof mountSelect>, text: string) {
+      (wrapper.find(SEARCH_INPUT).element as HTMLInputElement).focus();
+      await wrapper.find('.v-field').trigger('mousedown');
+      await flushPromises();
+      const option = Array.from(document.querySelectorAll<HTMLElement>('.v-overlay-container [role="option"]')).find(
+        (el) => el.textContent?.includes(text),
+      );
+      expect(option, `option ${text}`).toBeDefined();
+      option!.click();
+      await flushPromises();
+    }
+
+    it('keeps the last choice when its option is clicked in the menu', async () => {
+      const control = new Field<number[] | null>({ value: [1, 2] });
+      const writes = recordWrites(control);
+      const wrapper = mountAttached({ control, multiple: true, allowNull: false, choices: ALL_CHOICES });
+      await flushPromises();
+
+      await clickOption(wrapper, 'Choice 1');
+      expect(control.value).toEqual([2]);
+
+      await clickOption(wrapper, 'Choice 2');
+      expect(control.value).toEqual([2]);
+      expect(writes).toEqual([[2]]);
+      expect(chipTexts(wrapper)).toEqual(['Choice 2']);
+      expect(
+        document.querySelector('.v-overlay-container [role="option"][aria-selected="true"]')?.textContent,
+      ).toContain('Choice 2');
+      wrapper.unmount();
+    });
+  });
+
+  describe('removing the selection with the keyboard', () => {
+    const press = async (wrapper: ReturnType<typeof mountSelect>, ...keys: string[]) => {
+      for (const key of keys) {
+        await wrapper.find(SEARCH_INPUT).trigger('keydown', { key });
+        await flushPromises();
+      }
+    };
+
+    it.each(['Backspace', 'Delete'])('keeps the value of a single select without allowNull on %s', async (key) => {
+      const control = new Field<number | null>({ value: 2 });
+      const wrapper = mountAttached({ control, allowNull: false, choices: ALL_CHOICES });
+      await flushPromises();
+
+      await press(wrapper, key, key);
+
+      expect(control.value).toBe(2);
+      expect(chipTexts(wrapper)).toEqual(['Choice 2']);
+      wrapper.unmount();
+    });
+
+    it('keeps the value of a single select without allowNull on a Backspace with keyCode 229', async () => {
+      const control = new Field<number | null>({ value: 2 });
+      const wrapper = mountAttached({ control, allowNull: false, choices: ALL_CHOICES });
+      await flushPromises();
+
+      // a virtual keyboard's Backspace outside a composition; keyCode cannot be set through the init dictionary
+      const event = new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'keyCode', { get: () => 229 });
+      wrapper.find(SEARCH_INPUT).element.dispatchEvent(event);
+      await flushPromises();
+
+      expect(control.value).toBe(2);
+      expect(chipTexts(wrapper)).toEqual(['Choice 2']);
+      wrapper.unmount();
+    });
+
+    it('keeps the value of a single taggable select without allowNull', async () => {
+      const control = new Field<string | null>({ value: 'a' });
+      const wrapper = mountAttached({ control, allowNull: false, allowTags: true, choices: [] });
+      await flushPromises();
+
+      await press(wrapper, 'Backspace', 'Delete');
+
+      expect(control.value).toBe('a');
+      wrapper.unmount();
+    });
+
+    it('empties a single select with allowNull on Backspace', async () => {
+      const control = new Field<number | null>({ value: 2 });
+      const wrapper = mountAttached({ control, choices: ALL_CHOICES });
+      await flushPromises();
+
+      await press(wrapper, 'Backspace');
+
+      expect(control.value).toBeNull();
+      wrapper.unmount();
+    });
+
+    it('keeps the last chip of a multiple select without allowNull', async () => {
+      const control = new Field<number[] | null>({ value: [1] });
+      const wrapper = mountAttached({ control, multiple: true, allowNull: false, choices: ALL_CHOICES });
+      await flushPromises();
+
+      await press(wrapper, 'Backspace', 'Backspace', 'Delete', 'Backspace');
+
+      expect(control.value).toEqual([1]);
+      expect(chipTexts(wrapper)).toEqual(['Choice 1']);
+      wrapper.unmount();
+    });
+
+    it('removes chips of a multiple select without allowNull down to the last one', async () => {
+      const control = new Field<number[] | null>({ value: [1, 2] });
+      const wrapper = mountAttached({ control, multiple: true, allowNull: false, choices: ALL_CHOICES });
+      await flushPromises();
+
+      await press(wrapper, 'Backspace', 'Backspace');
+      expect(control.value).toEqual([1]);
+
+      await press(wrapper, 'Backspace', 'Backspace', 'Delete');
+      expect(control.value).toEqual([1]);
+      expect(chipTexts(wrapper)).toEqual(['Choice 1']);
+      wrapper.unmount();
+    });
+
+    it('keeps the last tag of a multiple taggable select without allowNull', async () => {
+      const control = new Field<string[] | null>({ value: ['a'] });
+      const wrapper = mountAttached({ control, multiple: true, allowNull: false, allowTags: true, choices: [] });
+      await flushPromises();
+
+      await press(wrapper, 'Backspace', 'Backspace', 'Delete');
+
+      expect(control.value).toEqual(['a']);
+      wrapper.unmount();
+    });
+
+    it('removes the last chip of a multiple select with allowNull', async () => {
+      const control = new Field<number[] | null>({ value: [1] });
+      const wrapper = mountAttached({ control, multiple: true, choices: ALL_CHOICES });
+      await flushPromises();
+
+      await press(wrapper, 'Backspace', 'Backspace');
+
+      expect(control.value).toEqual([]);
+      wrapper.unmount();
+    });
+  });
+
+  describe('keys while the menu is open', () => {
+    type Wrapper = ReturnType<typeof mountSelect>;
+    // the select is mounted in `host`, which the button `next` follows in the tab order
+    let host: HTMLElement;
+    let next: HTMLButtonElement;
+    beforeEach(() => {
+      host = document.createElement('div');
+      next = document.createElement('button');
+      next.textContent = 'Next';
+      document.body.append(host, next);
+    });
+    afterEach(() => {
+      host.remove();
+      next.remove();
+    });
+    const mountField = (props: Record<string, any>) =>
+      mount(DfSelect, { props: { label: 'Select', ...props }, attachTo: host });
+    const input = (wrapper: Wrapper) => wrapper.find(SEARCH_INPUT).element as HTMLInputElement;
+    const optionEl = (text: string) =>
+      Array.from(document.querySelectorAll<HTMLElement>('.v-overlay-container [role="option"]')).find(
+        (el) => el.textContent?.trim() === text,
+      );
+
+    async function openMenu(wrapper: Wrapper) {
+      input(wrapper).focus();
+      await wrapper.find('.v-field').trigger('mousedown');
+      await flushPromises();
+      expect(input(wrapper).getAttribute('aria-expanded')).toBe('true');
+    }
+
+    // types `text` into the input; the menu opens on it and highlights the first match
+    async function type(wrapper: Wrapper, text: string) {
+      input(wrapper).focus();
+      input(wrapper).value = text;
+      // an input event only: a change event of an untrusted input is taken as autofill, which picks the text's choice
+      await wrapper.find(SEARCH_INPUT).trigger('input');
+      await flushPromises();
+      expect(input(wrapper).getAttribute('aria-expanded')).toBe('true');
+    }
+
+    // presses `key` on `target`; returns whether its default action was prevented
+    async function press(target: HTMLElement, key: string, shiftKey = false, init: KeyboardEventInit = {}) {
+      const event = new KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true, ...init });
+      target.dispatchEvent(event);
+      await flushPromises();
+      return event.defaultPrevented;
+    }
+
+    // focuses the option with `text`, the way ArrowDown does
+    function focusOption(text: string): HTMLElement {
+      const option = optionEl(text);
+      expect(option, `option ${text}`).toBeDefined();
+      option!.focus();
+      return option!;
+    }
+
+    function expectClosedInInput(wrapper: Wrapper) {
+      expect(input(wrapper).getAttribute('aria-expanded')).toBe('false');
+      expect(document.activeElement).toBe(input(wrapper));
+    }
+
+    // the menu is closed and the focus is in the input, from where the browser's Tab moves it on
+    function expectClosedForTab(wrapper: Wrapper) {
+      expect(input(wrapper).getAttribute('aria-expanded')).toBe('false');
+      expect(document.activeElement).toBe(input(wrapper));
+    }
+
+    describe('single select', () => {
+      it('Tab on the first match of typed text picks it and leaves the focus to the browser', async () => {
+        const control = new Field<number | null>({ value: 1 });
+        const wrapper = mountField({ control, choices: ALL_CHOICES });
+        await flushPromises();
+
+        await type(wrapper, 'Choice 3');
+        expect(await press(input(wrapper), 'Tab')).toBe(false);
+
+        expect(control.value).toBe(3);
+        expectClosedForTab(wrapper);
+        wrapper.unmount();
+      });
+
+      it.each(['Tab', 'Enter'])('%s on a focused option picks it and closes the menu', async (key) => {
+        const control = new Field<number | null>({ value: 1 });
+        const wrapper = mountField({ control, choices: ALL_CHOICES });
+        await flushPromises();
+
+        await openMenu(wrapper);
+        await press(focusOption('Choice 2'), key);
+
+        expect(control.value).toBe(2);
+        if (key === 'Tab') expectClosedForTab(wrapper);
+        else expectClosedInInput(wrapper);
+        wrapper.unmount();
+      });
+
+      it('Enter on the first match of typed text picks it and closes the menu, also on the chosen one', async () => {
+        const control = new Field<number | null>({ value: 1 });
+        const wrapper = mountField({ control, choices: ALL_CHOICES });
+        await flushPromises();
+
+        await type(wrapper, 'Choice 4');
+        expect(await press(input(wrapper), 'Enter')).toBe(true);
+        expect(control.value).toBe(4);
+        expectClosedInInput(wrapper);
+
+        await type(wrapper, 'Choice 4');
+        await press(input(wrapper), 'Enter');
+        expect(control.value).toBe(4);
+        expectClosedInInput(wrapper);
+        wrapper.unmount();
+      });
+
+      it('Tab without a highlighted option keeps the value and leaves the focus to the browser', async () => {
+        const control = new Field<number | null>({ value: 3 });
+        const writes = recordWrites(control);
+        const wrapper = mountField({ control, choices: ALL_CHOICES });
+        await flushPromises();
+
+        await openMenu(wrapper);
+        expect(await press(input(wrapper), 'Tab')).toBe(false);
+        expectClosedForTab(wrapper);
+
+        await type(wrapper, 'nothing like it');
+        expect(await press(input(wrapper), 'Tab')).toBe(false);
+        expectClosedForTab(wrapper);
+
+        expect(control.value).toBe(3);
+        expect(writes).toEqual([]);
+        wrapper.unmount();
+      });
+
+      it('Shift+Tab closes the menu without a pick and leaves the focus move to the browser', async () => {
+        const control = new Field<number | null>({ value: 1 });
+        const wrapper = mountField({ control, choices: ALL_CHOICES });
+        await flushPromises();
+
+        await type(wrapper, 'Choice 3');
+        expect(await press(input(wrapper), 'Tab', true)).toBe(false);
+
+        expect(control.value).toBe(1);
+        expect(input(wrapper).getAttribute('aria-expanded')).toBe('false');
+        wrapper.unmount();
+      });
+
+      it('Tab with the menu closed is left to the browser', async () => {
+        const control = new Field<number | null>({ value: 1 });
+        const wrapper = mountField({ control, choices: ALL_CHOICES });
+        await flushPromises();
+
+        input(wrapper).focus();
+        expect(await press(input(wrapper), 'Tab')).toBe(false);
+        expect(input(wrapper).getAttribute('aria-expanded')).toBe('false');
+        expect(control.value).toBe(1);
+        wrapper.unmount();
+      });
+
+      it('Tab on the first match of a taggable select picks it', async () => {
+        const control = new Field<any>({ value: null });
+        const wrapper = mountField({ control, choices: ALL_CHOICES, allowTags: true });
+        await flushPromises();
+
+        await type(wrapper, 'Choice 2');
+        expect(await press(input(wrapper), 'Tab')).toBe(false);
+
+        expect(control.value).toBe(2);
+        expectClosedForTab(wrapper);
+        wrapper.unmount();
+      });
+
+      it('Tab on the first fetched match picks it', async () => {
+        const fetchChoices = vi.fn(async (query?: any) =>
+          ALL_CHOICES.filter((choice) => !query || choice.text.includes(query)),
+        );
+        const control = new Field<any>({ value: null });
+        const wrapper = mountField({ control, fetchChoices });
+        await flushPromises();
+
+        await type(wrapper, 'Choice 3');
+        expect(await press(input(wrapper), 'Tab')).toBe(false);
+
+        expect(control.value).toBe(3);
+        expectClosedForTab(wrapper);
+        wrapper.unmount();
+      });
+      it.each(['Tab', 'Enter'])('%s on the chosen first match clears the typed text', async (key) => {
+        const control = new Field<number | null>({ value: 2 });
+        const wrapper = mountField({ control, choices: ALL_CHOICES });
+        await flushPromises();
+
+        await type(wrapper, 'Choice 2');
+        await press(input(wrapper), key);
+
+        expect(control.value).toBe(2);
+        expect(input(wrapper).value).toBe('');
+        if (key === 'Tab') expectClosedForTab(wrapper);
+        else expectClosedInInput(wrapper);
+        wrapper.unmount();
+      });
+
+      it('marks the first match of typed text as highlighted, not as chosen, and as the active option', async () => {
+        const control = new Field<number | null>({ value: 1 });
+        const wrapper = mountField({ control, choices: ALL_CHOICES });
+        await flushPromises();
+
+        await type(wrapper, 'Choice');
+        const first = optionEl('Choice 1')!;
+        expect(first.classList.contains('df-select-option--highlighted')).toBe(true);
+        expect(first.classList.contains('v-list-item--active')).toBe(true);
+        expect(input(wrapper).getAttribute('aria-activedescendant')).toBe(first.id);
+
+        await type(wrapper, 'Choice 3');
+        const match = optionEl('Choice 3')!;
+        expect(match.classList.contains('df-select-option--highlighted')).toBe(true);
+        expect(match.classList.contains('v-list-item--active')).toBe(false);
+        expect(match.getAttribute('aria-selected')).toBe('false');
+        expect(match.id).toBeTruthy();
+        expect(input(wrapper).getAttribute('aria-activedescendant')).toBe(match.id);
+        wrapper.unmount();
+      });
+
+      it('marks the option focused with the arrows as highlighted, and not the first match', async () => {
+        const control = new Field<number | null>({ value: 1 });
+        const wrapper = mountField({ control, choices: ALL_CHOICES });
+        await flushPromises();
+
+        await openMenu(wrapper);
+        expect(document.querySelectorAll('.df-select-option--highlighted')).toHaveLength(0);
+        expect(input(wrapper).hasAttribute('aria-activedescendant')).toBe(false);
+        expect(optionEl('Choice 1')!.classList.contains('v-list-item--active')).toBe(true);
+
+        const option = focusOption('Choice 2');
+        await flushPromises();
+        const marked = Array.from(document.querySelectorAll('.df-select-option--highlighted'));
+        expect(marked).toEqual([option]);
+        // the option holds the focus, not the input
+        expect(input(wrapper).hasAttribute('aria-activedescendant')).toBe(false);
+
+        await press(option, 'Tab');
+        expect(control.value).toBe(2);
+        expect(input(wrapper).hasAttribute('aria-activedescendant')).toBe(false);
+        wrapper.unmount();
+      });
+
+      it('ignores Enter and Tab of an IME composition', async () => {
+        const control = new Field<number | null>({ value: 1 });
+        const wrapper = mountField({ control, choices: ALL_CHOICES });
+        await flushPromises();
+
+        await type(wrapper, 'Choice 3');
+        expect(await press(input(wrapper), 'Enter', false, { isComposing: true })).toBe(false);
+        expect(control.value).toBe(1);
+        expect(input(wrapper).getAttribute('aria-expanded')).toBe('true');
+        expect(await press(input(wrapper), 'Tab', false, { keyCode: 229 })).toBe(false);
+        wrapper.unmount();
+      });
+
+      it.each([{ ctrlKey: true }, { altKey: true }, { metaKey: true }])(
+        'leaves Tab with a modifier (%o) to the browser',
+        async (modifier) => {
+          const control = new Field<number | null>({ value: 1 });
+          const wrapper = mountField({ control, choices: ALL_CHOICES });
+          await flushPromises();
+
+          await type(wrapper, 'Choice 3');
+          expect(await press(input(wrapper), 'Tab', false, modifier)).toBe(false);
+          wrapper.unmount();
+        },
+      );
+
+      it.each(['Tab', 'Escape'])(
+        'keeps the menu closed after %s while a fetch is in flight, until the user opens it',
+        async (key) => {
+          const { fetchChoices, release } = deferredFetchChoices();
+          const control = new Field<any>({ value: null });
+          const wrapper = mountField({ control, fetchChoices });
+          await flushPromises();
+
+          await type(wrapper, 'Choice');
+          await press(input(wrapper), key);
+          if (key === 'Tab') expectClosedForTab(wrapper);
+          else expectClosedInInput(wrapper);
+
+          await release();
+          expect(input(wrapper).getAttribute('aria-expanded')).toBe('false');
+          expect(control.value).toBeNull();
+
+          input(wrapper).focus();
+          await wrapper.find('.v-field').trigger('mousedown');
+          await flushPromises();
+          expect(input(wrapper).getAttribute('aria-expanded')).toBe('true');
+          wrapper.unmount();
+        },
+      );
+
+      it('picks nothing on Enter while a fetch is in flight, nor once the choices arrive', async () => {
+        const { fetchChoices, release } = deferredFetchChoices();
+        const control = new Field<any>({ value: null });
+        const writes = recordWrites(control);
+        const wrapper = mountField({ control, fetchChoices });
+        await flushPromises();
+
+        await type(wrapper, 'Choice');
+        await press(input(wrapper), 'Enter');
+        await release();
+
+        expect(input(wrapper).getAttribute('aria-expanded')).toBe('true');
+        expect(control.value).toBeNull();
+        expect(writes).toEqual([]);
+        wrapper.unmount();
+      });
+
+      it.each(['ArrowDown', 'Enter', 'typing'])('opens the menu again on %s after Escape', async (action) => {
+        const control = new Field<any>({ value: 2 });
+        const wrapper = mountField({ control, choices: ALL_CHOICES, multiple: action === 'ArrowDown' });
+        await flushPromises();
+
+        await openMenu(wrapper);
+        await press(input(wrapper), 'Escape');
+        expect(input(wrapper).getAttribute('aria-expanded')).toBe('false');
+
+        if (action === 'typing') await type(wrapper, 'Choice');
+        else await press(input(wrapper), action);
+        await flushPromises();
+        expect(input(wrapper).getAttribute('aria-expanded')).toBe('true');
+        wrapper.unmount();
+      });
+    });
+
+    describe('multiple select', () => {
+      it('Enter toggles the first match of typed text and keeps the menu open', async () => {
+        const control = new Field<number[] | null>({ value: [1] });
+        const wrapper = mountField({ control, multiple: true, choices: ALL_CHOICES });
+        await flushPromises();
+
+        await type(wrapper, 'Choice 2');
+        expect(await press(input(wrapper), 'Enter')).toBe(true);
+        expect(control.value).toEqual([1, 2]);
+        expect(input(wrapper).getAttribute('aria-expanded')).toBe('true');
+
+        await type(wrapper, 'Choice 2');
+        await press(input(wrapper), 'Enter');
+        expect(control.value).toEqual([1]);
+        expect(input(wrapper).getAttribute('aria-expanded')).toBe('true');
+        expect(document.activeElement).toBe(input(wrapper));
+        wrapper.unmount();
+      });
+
+      it('Enter toggles a focused option and keeps the menu open', async () => {
+        const control = new Field<number[] | null>({ value: [1] });
+        const wrapper = mountField({ control, multiple: true, choices: ALL_CHOICES });
+        await flushPromises();
+
+        await openMenu(wrapper);
+        await press(focusOption('Choice 3'), 'Enter');
+        expect(control.value).toEqual([1, 3]);
+        await press(focusOption('Choice 1'), 'Enter');
+        expect(control.value).toEqual([3]);
+        expect(input(wrapper).getAttribute('aria-expanded')).toBe('true');
+        wrapper.unmount();
+      });
+
+      it('Enter on a focused option keeps the focus on it once the typed text is cleared', async () => {
+        const control = new Field<number[] | null>({ value: [1] });
+        const wrapper = mountField({ control, multiple: true, choices: ALL_CHOICES });
+        await flushPromises();
+
+        await type(wrapper, 'Choice');
+        await press(focusOption('Choice 3'), 'Enter');
+        await new Promise((resolve) => setTimeout(resolve));
+        expect(input(wrapper).value).toBe('');
+        expect(control.value).toEqual([1, 3]);
+        expect(document.activeElement).toBe(optionEl('Choice 3'));
+        wrapper.unmount();
+      });
+
+      it.each(['Tab', 'Enter'])('%s on the chosen first match clears the typed text', async (key) => {
+        const control = new Field<number[] | null>({ value: [1, 2] });
+        const wrapper = mountField({ control, multiple: true, choices: ALL_CHOICES });
+        await flushPromises();
+
+        await type(wrapper, 'Choice 2');
+        await press(input(wrapper), key);
+
+        expect(control.value).toEqual(key === 'Tab' ? [1, 2] : [1]);
+        expect(input(wrapper).value).toBe('');
+        wrapper.unmount();
+      });
+
+      it('Enter keeps the last choice without allowNull', async () => {
+        const control = new Field<number[] | null>({ value: [1] });
+        const wrapper = mountField({ control, multiple: true, allowNull: false, choices: ALL_CHOICES });
+        await flushPromises();
+
+        await type(wrapper, 'Choice 1');
+        await press(input(wrapper), 'Enter');
+
+        expect(control.value).toEqual([1]);
+        expect(chipTexts(wrapper)).toEqual(['Choice 1']);
+        wrapper.unmount();
+      });
+
+      it('Tab adds the first match of typed text, never removes it, and closes the menu', async () => {
+        const control = new Field<number[] | null>({ value: [1] });
+        const wrapper = mountField({ control, multiple: true, choices: ALL_CHOICES });
+        await flushPromises();
+
+        await type(wrapper, 'Choice 2');
+        expect(await press(input(wrapper), 'Tab')).toBe(false);
+        expect(control.value).toEqual([1, 2]);
+        expectClosedForTab(wrapper);
+
+        await type(wrapper, 'Choice 2');
+        await press(input(wrapper), 'Tab');
+        expect(control.value).toEqual([1, 2]);
+        expectClosedForTab(wrapper);
+        wrapper.unmount();
+      });
+
+      it('Tab on the chosen first match of a taggable select adds no tag of the typed text', async () => {
+        const control = new Field<any>({ value: [2] });
+        const writes = recordWrites(control);
+        const wrapper = mountField({ control, multiple: true, allowTags: true, choices: ALL_CHOICES });
+        await flushPromises();
+
+        await type(wrapper, 'Choice 2');
+        expect(await press(input(wrapper), 'Tab')).toBe(false);
+        await flushPromises();
+
+        expect(control.value).toEqual([2]);
+        expect(writes).toEqual([]);
+        expectClosedForTab(wrapper);
+        wrapper.unmount();
+      });
+
+      it('Tab adds a focused option and leaves the focus to the browser', async () => {
+        const control = new Field<number[] | null>({ value: [1] });
+        const wrapper = mountField({ control, multiple: true, choices: ALL_CHOICES });
+        await flushPromises();
+
+        await openMenu(wrapper);
+        expect(await press(focusOption('Choice 4'), 'Tab')).toBe(false);
+
+        expect(control.value).toEqual([1, 4]);
+        expectClosedForTab(wrapper);
+        wrapper.unmount();
+      });
+
+      it('Tab without a highlighted option closes the menu and leaves the focus to the browser', async () => {
+        const control = new Field<number[] | null>({ value: [3] });
+        const writes = recordWrites(control);
+        const wrapper = mountField({ control, multiple: true, choices: ALL_CHOICES });
+        await flushPromises();
+
+        await openMenu(wrapper);
+        expect(await press(input(wrapper), 'Tab')).toBe(false);
+
+        expect(control.value).toEqual([3]);
+        expect(writes).toEqual([]);
+        expectClosedForTab(wrapper);
+        wrapper.unmount();
+      });
+
+      it('Tab on the first match of a taggable select adds it and closes the menu', async () => {
+        const control = new Field<any>({ value: [] });
+        const wrapper = mountField({ control, multiple: true, allowTags: true, choices: ALL_CHOICES });
+        await flushPromises();
+
+        await type(wrapper, 'Choice 3');
+        expect(await press(input(wrapper), 'Tab')).toBe(false);
+
+        expect(control.value).toEqual([3]);
+        expectClosedForTab(wrapper);
+        wrapper.unmount();
+      });
+    });
+
+    describe('keys of an IME composition', () => {
+      // keyCode cannot be set through the event's init dictionary
+      const composing = (kind: string): KeyboardEventInit =>
+        kind === 'isComposing' ? { isComposing: true } : ({ keyCode: 229 } as KeyboardEventInit);
+
+      async function pressComposing(target: HTMLElement, key: string, kind: string) {
+        const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...composing(kind) });
+        if (kind === 'keyCode') Object.defineProperty(event, 'keyCode', { get: () => 229 });
+        target.dispatchEvent(event);
+        await flushPromises();
+        return event.defaultPrevented;
+      }
+
+      it.each(['isComposing', 'keyCode'])('leaves Tab and Enter to the composition (%s)', async (kind) => {
+        const control = new Field<number | null>({ value: 1 });
+        const wrapper = mountField({ control, choices: ALL_CHOICES });
+        await flushPromises();
+
+        await type(wrapper, 'Choice 3');
+        const target = input(wrapper);
+        for (const key of ['Tab', 'Enter']) {
+          // a key with keyCode 229 ends the composition right after compositionend, as Safari's Enter does
+          if (kind === 'keyCode') target.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+          expect(await pressComposing(target, key, kind)).toBe(false);
+          expect(control.value).toBe(1);
+          expect(input(wrapper).getAttribute('aria-expanded')).toBe('true');
+        }
+        wrapper.unmount();
+      });
+
+      it('takes Enter with keyCode 229 outside a composition, e.g. from a virtual keyboard', async () => {
+        const control = new Field<number | null>({ value: 1 });
+        const wrapper = mountField({ control, choices: ALL_CHOICES });
+        await flushPromises();
+
+        await type(wrapper, 'Choice 3');
+        expect(await pressComposing(input(wrapper), 'Enter', 'keyCode')).toBe(true);
+        expect(control.value).toBe(3);
+        expectClosedInInput(wrapper);
+        wrapper.unmount();
+      });
+
+      it('takes Enter with keyCode 229 once the task of the composition end has passed', async () => {
+        const control = new Field<number | null>({ value: 1 });
+        const wrapper = mountField({ control, choices: ALL_CHOICES });
+        await flushPromises();
+
+        await type(wrapper, 'Choice 3');
+        input(wrapper).dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+        await new Promise((resolve) => setTimeout(resolve));
+        expect(await pressComposing(input(wrapper), 'Enter', 'keyCode')).toBe(true);
+        expect(control.value).toBe(3);
+        wrapper.unmount();
+      });
+    });
+
+    describe('the highlighted option after the focus returns to the input', () => {
+      it('is the first match of the text typed then, not the option focused before', async () => {
+        const control = new Field<number | null>({ value: null });
+        const wrapper = mountField({ control, choices: ALL_CHOICES });
+        await flushPromises();
+
+        await openMenu(wrapper);
+        focusOption('Choice 2');
+        await flushPromises();
+        input(wrapper).focus();
+        await type(wrapper, 'Choice');
+
+        const marked = Array.from(document.querySelectorAll('.df-select-option--highlighted'));
+        expect(marked).toEqual([optionEl('Choice 1')]);
+        expect(input(wrapper).getAttribute('aria-activedescendant')).toBe(optionEl('Choice 1')!.id);
+        wrapper.unmount();
+      });
+    });
+
+    describe('Tab', () => {
+      it('is left to the browser and the page, from the input and from an option', async () => {
+        const control = new Field<number | null>({ value: 1 });
+        const wrapper = mountField({ control, choices: ALL_CHOICES });
+        await flushPromises();
+        const seen: EventTarget[] = [];
+        // a dialog's focus trap: it moves the focus from the active element on the dialog's last element
+        const trap = (event: KeyboardEvent) => {
+          if (event.key !== 'Tab') return;
+          seen.push(document.activeElement!);
+          event.preventDefault();
+        };
+        document.addEventListener('keydown', trap);
+
+        await type(wrapper, 'Choice 3');
+        expect(await press(input(wrapper), 'Tab')).toBe(true);
+        expect(control.value).toBe(3);
+        expectClosedForTab(wrapper);
+
+        await openMenu(wrapper);
+        expect(await press(focusOption('Choice 2'), 'Tab')).toBe(true);
+        expect(control.value).toBe(2);
+        expectClosedForTab(wrapper);
+
+        expect(seen).toEqual([input(wrapper), input(wrapper)]);
+        document.removeEventListener('keydown', trap);
+        wrapper.unmount();
+      });
+
+      it('finds the clear button out of the tab order until the menu has closed', async () => {
+        const control = new Field<number | null>({ value: 1 });
+        const wrapper = mountField({ control, choices: ALL_CHOICES });
+        await flushPromises();
+        const clear = () => wrapper.find('.df-clear-button').element as HTMLButtonElement;
+        expect(clear().tabIndex).toBe(0);
+
+        await type(wrapper, 'Choice 3');
+        expect(clear().tabIndex).toBe(-1);
+        // the browser moves the focus after the re-render that follows the key
+        const event = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+        input(wrapper).dispatchEvent(event);
+        await nextTick();
+        expect(input(wrapper).getAttribute('aria-expanded')).toBe('false');
+        expect(clear().tabIndex).toBe(-1);
+
+        await new Promise((resolve) => setTimeout(resolve));
+        await nextTick();
+        expect(clear().tabIndex).toBe(0);
+        wrapper.unmount();
+      });
     });
   });
 
@@ -541,7 +1347,7 @@ describe('DfSelect', () => {
       await flushPromises();
 
       expect(control.value).toEqual([2]);
-      expect(document.activeElement).toBe(wrapper.find('input').element);
+      expect(document.activeElement).toBe(wrapper.find(SEARCH_INPUT).element);
     });
 
     it('leaves other keys on a chip to the autocomplete', async () => {

@@ -279,9 +279,9 @@ function onKeydown(event: KeyboardEvent, cell: HexagonCell) {
 }
 
 .df-hexagon-palette__slider .v-slider-track__background {
-  background: var(--df-lightness-gradient) !important;
-  opacity: 1 !important;
-  height: 0.5rem !important;
+  background: var(--df-lightness-gradient);
+  opacity: 1;
+  height: 0.5rem;
 }
 
 .df-hexagon-palette__slider .v-slider-track__fill {

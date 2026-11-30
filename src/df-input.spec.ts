@@ -32,41 +32,39 @@ describe('DfInput', () => {
       { name: 'above max', value: 150, props: { max: 100 }, corrected: 100 },
       { name: 'below min', value: -5, props: { min: 0 }, corrected: 0 },
       { name: 'with more decimals than precision', value: 3.456, props: { precision: 2 }, corrected: 3.46 },
-    ])('keeps a value $name until the user enters the field', async ({ value, props, corrected }) => {
+    ])('keeps a value $name until the user leaves the field', async ({ value, props, corrected }) => {
       const control = new Field<number | null>({ value });
-      const wrapper = mountNumber(control, props);
+      const wrapper = mountNumber(control, props, { attach: true });
       await flushPromises();
 
       expect(control.value).toBe(value);
       expect(control.isChanged).toBe(false);
       expect(wrapper.emitted('update:modelValue')).toBeUndefined();
 
-      await wrapper.find('input').trigger('focusin');
+      const input = wrapper.find('input').element as HTMLInputElement;
+      input.focus();
+      await flushPromises();
+      expect(control.value).toBe(value);
+
+      input.blur();
       await flushPromises();
       expect(control.value).toBe(corrected);
+      wrapper.unmount();
     });
 
-    it('writes nothing on entering a field whose value needs no correction', async () => {
+    it('writes nothing on entering and leaving a field whose value needs no correction', async () => {
       const control = new Field<number | null>({ value: 5 });
-      const wrapper = mountNumber(control, { min: 0, max: 10 });
+      const wrapper = mountNumber(control, { min: 0, max: 10 }, { attach: true });
       await flushPromises();
 
-      await wrapper.find('input').trigger('focusin');
+      const input = wrapper.find('input').element as HTMLInputElement;
+      input.focus();
+      await flushPromises();
+      input.blur();
       await flushPromises();
       expect(control.value).toBe(5);
       expect(wrapper.emitted('update:modelValue')).toBeUndefined();
-    });
-
-    it('drops the held correction when the value is set from outside', async () => {
-      const control = new Field<number | null>({ value: 150 });
-      const wrapper = mountNumber(control, { max: 100 });
-      await flushPromises();
-
-      control.value = 50;
-      await flushPromises();
-      await wrapper.find('input').trigger('focusin');
-      await flushPromises();
-      expect(control.value).toBe(50);
+      wrapper.unmount();
     });
 
     describe('on focus with the whole text selected', () => {
@@ -111,6 +109,57 @@ describe('DfInput', () => {
 
         expect(input.value).toBe('12.34');
         expect([input.selectionStart, input.selectionEnd]).toEqual([0, 5]);
+      });
+    });
+
+    describe('after a step while the field has focus', () => {
+      const stepUp = async (value: number, props: Record<string, any>) => {
+        const control = new Field<number | null>({ value });
+        const wrapper = mountNumber(control, props, { attach: true });
+        await flushPromises();
+        const input = wrapper.find('input').element as HTMLInputElement;
+        input.focus();
+        await flushPromises();
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }));
+        await flushPromises();
+        return { control, input, wrapper };
+      };
+
+      it.each([
+        { value: 10.99, props: { precision: 2, step: 0.01 }, text: '11', stepped: 11 },
+        { value: 10.5, props: { precision: 2, step: 0.5 }, text: '11', stepped: 11 },
+        { value: 10.25, props: { precision: 2, step: 0.25 }, text: '10.5', stepped: 10.5 },
+        { value: 1.25, props: { precision: 2, step: 0.5 }, text: '1.75', stepped: 1.75 },
+        {
+          value: 10.99,
+          props: { precision: 2, step: 0.01, passthroughAttrs: { minFractionDigits: 1 } },
+          text: '11.0',
+          stepped: 11,
+        },
+      ])('shows $value stepped with $props as "$text"', async ({ value, props, text, stepped }) => {
+        const { control, input, wrapper } = await stepUp(value, props);
+
+        expect(input.value).toBe(text);
+        expect(control.value).toBe(stepped);
+        wrapper.unmount();
+      });
+
+      it('appends a digit typed after the step and rounds it to precision on blur', async () => {
+        const { control, input, wrapper } = await stepUp(10.99, { precision: 2, step: 0.01 });
+        input.setSelectionRange(input.value.length, input.value.length);
+        if (
+          input.dispatchEvent(new InputEvent('beforeinput', { data: '5', inputType: 'insertText', cancelable: true }))
+        ) {
+          input.setRangeText('5', input.value.length, input.value.length, 'end');
+          input.dispatchEvent(new InputEvent('input', { data: '5', inputType: 'insertText' }));
+        }
+        await flushPromises();
+        expect(control.value).toBe(115);
+
+        input.blur();
+        await flushPromises();
+        expect(input.value).toBe('115.00');
+        wrapper.unmount();
       });
     });
 

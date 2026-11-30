@@ -76,7 +76,7 @@ async function scan(page: Page): Promise<string[]> {
         const el = document.querySelector(sel);
         if (!el) return sel;
         const own = (e: Element) => {
-          const cls = [...e.classList].find((c) => !/\d/.test(c) && !c.includes('--'));
+          const cls = [...e.classList].find((c) => !/\d/.test(c) && !c.includes('--') && c !== 'df-component');
           const role = e.getAttribute('role');
           return `${e.tagName.toLowerCase()}${cls ? `.${cls}` : ''}${role ? `[role=${role}]` : ''}`;
         };
@@ -88,7 +88,7 @@ async function scan(page: Page): Promise<string[]> {
         } else {
           const classes = [...root.classList].filter((c) => !c.includes('--'));
           const kind =
-            classes.find((c) => /^df-/.test(c) && !/^df-(density|variant)/.test(c)) ??
+            classes.find((c) => /^df-/.test(c) && !/^df-(density|variant|component$)/.test(c)) ??
             classes.find((c) => /^v-/.test(c) && c !== 'v-input' && !/^v-locale/.test(c));
           const label = root.querySelector('.v-label')?.textContent?.trim().replace(/\s+/g, ' ');
           where = `${kind ?? own(root)}${label ? ` "${label}"` : ''}`;
@@ -198,16 +198,20 @@ test('df-actions in simple mode', async ({ page }) => {
 test('validators with errors shown', async ({ page }) => {
   await open(page, 'validators');
   const field = (label: string) =>
-    page.locator('.validators-form-demo .v-input', { has: page.locator('.v-label', { hasText: label }) }).first();
+    page
+      .locator('.validators-form-demo .v-input', {
+        has: page.locator('.v-label', { hasText: new RegExp(`^${label}$`) }),
+      })
+      .first();
   for (const [label, value] of [
     ['Username', '   '],
     ['Email', 'not an address'],
     ['Age', '5'],
     ['Bio', 'short'],
   ]) {
-    await field(label).locator('input, textarea:not([readonly])').first().fill(value);
+    await field(label).locator('input:not([type="hidden"]), textarea:not([readonly])').first().fill(value);
     await page.keyboard.press('Tab');
   }
-  await expect(page.locator('.validators-form-demo .v-input--error')).toHaveCount(4);
+  await expect(page.locator('.validators-form-demo .v-input--error')).toHaveCount(5);
   check(states.validatorErrors, await scan(page));
 });

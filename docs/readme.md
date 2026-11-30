@@ -19,7 +19,8 @@ The site will be available at <http://localhost:5173/>
 ## Structure
 
 - `.vitepress/` - VitePress configuration
-  - `config.ts` - Site configuration: title, navigation, sidebar, Vuetify build setup
+  - `config.ts` - Site configuration: title, navigation, sidebar, Vuetify build setup. The page styles (`.vp-doc` and
+    VitePress's base reset) do not apply inside `.demo-container`, the root of every demo component
   - `theme/` - Custom theme that installs Vuetify and the `DynamicFormsInputs` plugin; `demo.css` styles the demos
 - `guide/` - User guide: getting started, rationale, accessibility, SSR, TypeScript types, migration guide and changelog
 - `examples/` - API reference pages, each with interactive examples

@@ -5,6 +5,95 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.17.0] - 2026-11-30
+
+### Changed
+
+- **Breaking:** the peer dependency is `vuetify` `^4.3.5`; Vuetify 3 is not supported.
+- **Breaking:** the peer dependency `@mdi/font` is removed. The components' own icons go through `cached-icon`; the
+  RTF toolbar's heading, style and image upload buttons draw theirs with `cached-icon` instead of the MDI font.
+  The aliases `$delete` and `$clear` resolve through the application's Vuetify icon set.
+- **Breaking:** the library's styles are in the cascade layer `vuetify-overrides.dynamicforms-vuetify-inputs`, and the
+  stylesheet declares Vuetify's layer order (`vuetify-core, vuetify-components, vuetify-overrides, vuetify-utilities,
+  vuetify-final`). The library's rules override Vuetify's component styles; Vuetify's utility classes and the
+  application's unlayered styles override the library's rules, also on df components. The rules carry no `!important`
+  except those of `.df-sr-only` and `--v-textarea-control-height`.
+- **Breaking:** the single-chip offset of a select and the label rules of a file input apply only to df components;
+  an application's own `v-autocomplete` and `v-file-input` are not styled by the library.
+- **Breaking:** the peer dependency `vue-cached-icon` is `^3.3.0`. The library sizes icons only inside df components:
+  it sets `--cached-icon-size: 1.5em` and `--cached-icon-descent: .1667em` on the class `df-component`, which every
+  component's root element and the content of the menus the components open carry. The application's own
+  `cached-icon`s outside df components render at 1em. `useInputBase()`'s `densityClass` includes `df-component`.
+- **Breaking:** `DfInput` with `input-type="number"`: a bound value outside `min` and `max`, or with more decimals than
+  `precision`, is kept until the user leaves the field; on blur `v-number-input` writes it set to the nearest bound and
+  rounded to `precision`. Entering the field does not write a correction; a step control writes the stepped value,
+  limited to `min` and `max`.
+- **Breaking:** `DfDateTime` with `input-type="date"` reads a bound value by its date part as written, in every
+  browser zone and with any `timeZone`: `2026-07-15T23:30:00+02:00` shows 15 July also where that instant falls on
+  16 July. A bound value whose date is not `YYYY-MM-DD` or names a day that does not exist is not read (see Fixed).
+  The value written is `YYYY-MM-DD`.
+- `DfActions`: the breakpoint of the responsive render options is Vuetify 4's display breakpoint (with the default
+  thresholds `sm` 600 px, `md` 840 px, `lg` 1145 px, `xl` 1545 px); `xxl` renders the `xl` options.
+- Buttons follow Material Design 3: their labels are not uppercase.
+- `DfSelect`: the text of a single select's chip has the class `text-body-large`.
+- `DfSelect`: keys while the menu is open. The highlighted option is the option focused with the arrow keys or, while
+  text is typed, the first match; it is outlined in the theme's primary colour, apart from the chosen options. While the
+  input has the focus and the menu renders the highlighted option, the input's `aria-activedescendant` names it. Tab
+  picks the highlighted option (a multiple select adds it and never removes it) and closes the menu; the browser moves
+  the focus from the input, past the clear button, which is out of the tab order while the menu is open. Inside a
+  dialog, Tab on the last field moves the focus to the dialog's first element. Without a highlighted option, Tab picks
+  nothing. Enter picks the highlighted option and closes the menu of a single select; in a
+  multiple select it toggles the option and the menu stays open. A key that confirms an option clears the typed text.
+  Shift+Tab closes the menu without a pick and moves the focus back. After Tab, Shift+Tab, Enter or Escape closes the
+  menu, choices that arrive later do not open it again; typing, a click, ArrowDown, ArrowUp or Enter does. Keys of an
+  IME composition (`isComposing`, or keyCode 229 right after the composition ends) are left to the input.
+- `DfFile`: the field is highlighted only while files are dragged over it, and the highlight clears when the drag
+  leaves the field. A disabled or read-only field shows no highlight and takes no dropped file.
+- `DfRtfEditor`: the editor sets the spacing of its content: headings, paragraphs, lists, block quotes, code blocks,
+  horizontal rules and tables have their own margins, lists are indented inside the editing area, a block quote has a
+  left border and the last block has no bottom margin. The browser's default margins do not apply.
+- Markdown messages (labels, hints, errors): block elements have no margins and lists are indented by 1.5em.
+- `DfFile`, `DfImage`: drag and overlay backgrounds mix the theme colour with `color-mix()`, so they also work with a
+  theme colour that has an alpha channel.
+
+### Added
+
+- `DfFile`: a file pasted into the focused field is uploaded.
+- `dateInZone(value, timeZone?)`: the date (`YYYY-MM-DD`) of an ISO 8601 instant in an IANA zone or the browser's
+  zone; with `'wall'` and for a value without an offset, the date part as written.
+
+### Fixed
+
+- `DfRtfEditor` does not style the page's `body` when printing.
+- `DfRtfEditor` writes the value only when the user edits the content. A click into the editor, also a disabled one,
+  wrote the value with an empty paragraph (`<p></p>`) added after a document that ends with a list or another block
+  that is not a paragraph.
+- `DfRtfEditor`: the toolbar's buttons are disabled while the field is read-only, all but Select all, which selects the
+  content for copying; while the field is disabled, the whole toolbar is disabled and dimmed. The buttons stayed
+  enabled, and a toolbar button operated with the keyboard edited the value of a disabled field. A read-only or
+  disabled editor shows no selection popup, whose buttons edited the value.
+- `DfRtfEditor`: a click on the floating field label moves the focus into the editor.
+- `DfDateTime`: a bound value that is not a date, or names a day or a time that does not exist (`2026-02-30`,
+  `25:00`), is not read, in every mode and zone: it is reported with `console.error` once per value, naming the
+  field, the value and the reason; the field holds the error `vuetify-inputs.invalid_date` or
+  `vuetify-inputs.invalid_time`, so a bound control is invalid at once; and the field shows the value as written. The
+  value is unchanged until the user edits it. Such a value is not shown as a following day, and datetime mode in the
+  browser's zone does not throw. In the browser's zone a datetime value is read in the same form as in the other
+  zones (`YYYY-MM-DD`, then `T` or a space and a time from `HH:mm`); `20260715` is not read.
+- `DfDateTime`: the errors `vuetify-inputs.invalid_date` and `vuetify-inputs.invalid_time` move to a control that
+  replaces the bound one, and typing the shown date or time again after text that is not read removes that text's
+  error.
+- `DfFile`: the download button shows no native button border or background, and shows a focus outline.
+- `DfSelect` without `allowNull`: Backspace and Delete in the search input do not empty the selection, also with
+  keyCode 229 (a virtual keyboard or an IME). A single select keeps its choice; a multiple select removes chips down
+  to the last one, which stays. Backspace and Delete still edit the typed text.
+- `DfSelect` with `multiple` and without `allowNull`: a click, Enter or Space on the menu option of the last chosen
+  choice keeps the choice; the value and the chip stay.
+- `DfSelect`: the menu closes without a transition, and opens with a fade and a grow; while it fades in, a click on it
+  does nothing and does not reach the page under it. The clear button or a chip's
+  close button that Shift+Tab reaches right after the menu closes keeps the focus; it moved back to the input once the
+  close transition ended.
+
 ## [0.16.6] - 2026-11-28
 
 ### Added

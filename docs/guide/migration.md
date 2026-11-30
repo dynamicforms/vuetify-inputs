@@ -8,6 +8,128 @@ exists.
 
 <!-- New releases go directly below this comment, above the previous one, as `## Upgrading to vX.Y.Z (from vA.B.x)`. -->
 
+## Upgrading to v0.17.0 (from v0.16.x)
+
+0.17.0 runs on Vuetify 4 only. There is a [checklist](#checklist-for-0-17-0) at the end of this section.
+
+### Vuetify 4 is required
+
+The peer dependency is `vuetify` `^4.3.5` (which needs `vue` `^3.5`). Upgrade the application to Vuetify 4 following
+Vuetify's upgrade guide. What changes in Vuetify itself also changes the components: buttons are not uppercase
+(Material Design 3), the typography classes have MD3 names (`text-body-1` and `text-subtitle-1` are
+`text-body-large`, `text-caption` is `text-body-small`), and the display breakpoints have new default thresholds.
+
+### `@mdi/font` is no longer a peer dependency
+
+The components draw their own icons with `cached-icon`, including the RTF toolbar's dropdown and upload buttons. The
+application installs `@mdi/font` only if its own code or its Vuetify icon set uses the MDI font. Vuetify's internal
+icons and the aliases `$delete` and `$clear` still resolve through the application's Vuetify icon set.
+
+### The styles are in a cascade layer
+
+The stylesheet puts every rule into the cascade layer `vuetify-overrides.dynamicforms-vuetify-inputs` and declares
+Vuetify's layer order ([Cascade layer](/examples/configuration#cascade-layer)):
+
+- The application's unlayered styles and Vuetify's utility classes now override the library's rules on df components.
+  An application rule that sets, for example, `margin` on `p` or `.v-btn` now also applies inside df components;
+  scope such rules if the components must keep their layout.
+- The library's rules no longer carry `!important`, except `.df-sr-only` and `--v-textarea-control-height`. An
+  application rule that only needed `!important` to beat the library no longer needs it.
+- The single-chip offset of a select and the label rules of a file input apply only to df components. An application
+  that relied on them for its own `v-autocomplete` or `v-file-input` sets them itself.
+- Import `vuetify/styles` before `vuetify/components` and `vuetify/directives`. Otherwise Vuetify's component layer is
+  declared before its core layer, and the core reset overrides component styles, e.g. the size of small buttons.
+
+### Content spacing of the RTF editor and markdown messages
+
+Vuetify 4 has no global reset of margins and paddings. The library sets the spacing of the content it renders itself:
+
+- `DfRtfEditor`: headings, paragraphs, lists, block quotes, code blocks, horizontal rules and tables have their own
+  margins; lists are indented inside the editing area and a block quote has a left border.
+- Markdown messages (labels, hints, errors): block elements have no margins; lists are indented by 1.5em.
+
+The application's unlayered rules for these elements (e.g. `p { margin: … }`) override this spacing.
+
+### Icons outside df components are not enlarged
+
+The stylesheet no longer sets the size of every `cached-icon` of the application. It sets the custom properties of
+`vue-cached-icon` 3.3 (`--cached-icon-size: 1.5em`, `--cached-icon-descent: .1667em`) on the class `df-component`,
+which only the library's components and the menus they open carry ([Icon size](/examples/configuration#icon-size)).
+The application's own `cached-icon`s render at `vue-cached-icon`'s 1em. To keep them at 1.5em, set the properties on
+`:root` or on the ancestor that holds them:
+
+```css
+:root {
+  --cached-icon-size: 1.5em;
+  --cached-icon-descent: .1667em;
+}
+```
+
+A component of the application built on `useInputBase()` that binds `densityClass` on its root element carries
+`df-component` and sizes its icons as the library's components do.
+
+### Number input corrects on blur
+
+`DfInput` with `input-type="number"` no longer writes a correction when the field is entered. A bound value outside
+`min` and `max`, or with more decimals than `precision`, stays unchanged (`isChanged` is `false`) after the field is
+focused; `v-number-input` writes it set to the nearest bound and rounded to `precision` when the user leaves the
+field. An application that needs a valid value before that adds `Validators.MinValue` / `MaxValue` to the field or
+corrects the value itself.
+
+### `DfActions` breakpoints
+
+The breakpoint of the responsive render options is Vuetify's display breakpoint, so it follows Vuetify 4's thresholds:
+`sm` from 600 px, `md` from 840 px, `lg` from 1145 px, `xl` from 1545 px; `xxl` renders the `xl` options. An
+application that wants other widths sets `display.thresholds` in `createVuetify`.
+
+### `DfFile` drag highlight
+
+`DfFile` highlights a drag only when it carries files (`dataTransfer.types` includes `Files`). Code or tests that send
+a `dragover` without files no longer get the class `v-file-input--dragging`. A disabled or read-only field shows no
+highlight and takes no dropped file.
+
+### Date mode keeps the date part of a value
+
+`DfDateTime` with `input-type="date"` no longer converts a bound value with a time and an offset to the browser's
+zone: it shows the date part as written. `2026-07-15T23:30:00+02:00` shows 15 July in every browser zone, also in
+`Asia/Tokyo`, where that instant falls on 16 July. `timeZone` (prop and setting) does not apply to date mode. A bound
+value whose date is not `YYYY-MM-DD` or names a day that does not exist is
+[not read](#a-bound-value-that-is-not-read-makes-the-field-invalid). The value written once the user edits the date is
+`YYYY-MM-DD`, as before.
+
+An application that binds an instant to a date-mode field and wants its date in a zone converts it with
+[`dateInZone`](/examples/df-datetime#dateinzone) and binds the result:
+
+```ts
+const day = new Field({ value: dateInZone(record.departure) }); // the browser's zone
+const dayAtStop = new Field({ value: dateInZone(record.departure, 'Europe/Ljubljana') });
+```
+
+### A bound value that is not read makes the field invalid
+
+`DfDateTime` no longer shows a following day for a bound value naming a day or a time that does not exist
+(`2026-02-30`, `25:00`), and datetime mode in the browser's zone no longer reads compact or partial ISO 8601 forms
+(`20260715`). Such a value, and any other value that is not a date, is
+[not read](/examples/df-datetime#a-bound-value-that-is-not-read) in every mode and zone: the field shows it as
+written, holds the error `vuetify-inputs.invalid_date` or `vuetify-inputs.invalid_time`, and the value is reported
+with `console.error`. A form whose record holds such a value is invalid until the value is corrected.
+
+### Checklist for 0.17.0
+
+1. Upgrade the application to Vuetify 4 (`vuetify` `^4.3.5`, `vue` `^3.5`).
+2. Install `@mdi/font` only where the application itself uses the MDI font.
+3. Import `vuetify/styles` before Vuetify's components and directives.
+4. Check screens whose own CSS styles elements inside df components, and remove `!important` that only fought the
+   library's rules.
+5. Add `Validators.MinValue` / `MaxValue` where a number field must hold a valid value before the user leaves it.
+6. Update tests that send a `dragover` without files to a `DfFile`.
+7. Install `vue-cached-icon` `^3.3.1`, and set `--cached-icon-size` / `--cached-icon-descent` where the application's
+   own icons must stay at 1.5em.
+8. Bind `dateInZone(value, timeZone)` to date-mode `DfDateTime` fields that hold an instant and must show its date in
+   a zone.
+9. Check that values bound to `DfDateTime` are `YYYY-MM-DD` dates, ISO 8601 date-times or `HH:mm:ss` times that
+   exist; the console names each field whose value is not read.
+
 ## Upgrading to v0.16.0 (from v0.15.x)
 
 ### `helpText` is removed

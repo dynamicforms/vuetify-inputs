@@ -33,12 +33,45 @@ minimum query length:
   to the close button of the next chip, or to the input when no closable chip remains
 - A `null` selection under `allowNull`, and an empty array for a multiple select
 - The clear button (under `allowNull`, while the select holds a value and accepts input) is a native button in the tab
-  order, named `Clear <label>`; a click, Enter or Space clears the value and focus moves to the input
+  order while the menu is closed, named `Clear <label>`; a click, Enter or Space clears the value and focus moves to
+  the input
 - The input is described (`aria-describedby`) by the chips' text, so the chosen value is read on focus
 - Search with filtering
 - A text in the menu when there are no choices to show, and a minimum length of the search text before choices are
   fetched for it
 - Choice text as plain text, markdown, HTML or a component
+
+## Keyboard
+
+While the menu is open, the highlighted option is the option focused with ArrowDown and ArrowUp or, while text is
+typed into the input, the first option that matches it. The highlighted option is outlined in the theme's primary
+colour with the focus overlay; a chosen option shows the activated overlay without an outline. While the input has
+the focus, its `aria-activedescendant` names the highlighted option, as long as the menu renders it: the menu renders
+only the options in view. The menu opens with a fade and a grow; while it fades in, a click on it does nothing and
+does not reach the page under it. It closes without a transition.
+
+| Key | Single select | Multiple select |
+| --- | --- | --- |
+| Tab on a highlighted option | Picks it, closes the menu; the focus moves to the next element, past the clear button | Adds it when it is not chosen (never removes it), closes the menu; the focus moves to the next element, past the clear button |
+| Tab without a highlighted option | Closes the menu; the value is unchanged and the focus moves to the next element, past the clear button | Same as single |
+| Enter on a highlighted option | Picks it, closes the menu; the focus stays in the input | Toggles it: adds it, or removes it when it is chosen (without `allowNull`, the last choice stays); the menu stays open, and an option focused with the arrow keys keeps the focus |
+| Shift+Tab | Closes the menu; the value is unchanged and the focus moves back | Same as single |
+| Escape | Closes the menu; the focus stays in the input | Same as single |
+
+Tab with the menu open moves the focus as the browser does from the input: the clear button is out of the tab order
+while the menu is open, and the chip close buttons precede the input. Tab from an option moves the focus from the
+input in the same way. Inside a dialog, Vuetify keeps the focus in the dialog: Tab on its last field moves the focus to
+its first element.
+
+A key that confirms an option clears the typed text. A menu closed with one of these keys stays closed when choices
+loaded by `fetchChoices` arrive; typing, a click, ArrowDown, ArrowUp or Enter opens it. Keys of an IME composition
+(`isComposing`, or keyCode 229 right after the composition ends) are left to the input; a key with keyCode 229
+outside a composition, such as one from a virtual keyboard, acts as it does without it.
+
+With the menu closed, Tab and Shift+Tab move the focus to the next or previous element (the clear button, a chip's close
+button, the next field); focusing the input does not open the menu. ArrowDown and ArrowUp open it. The same keys apply
+with `allowTags` and with `fetchChoices`. With `allowTags`, the menu is closed while no option matches the typed
+text; Enter, Tab or leaving the field takes the text as a new value (a multiple select adds it).
 
 ## Props
 
@@ -50,7 +83,7 @@ In addition to [common props from InputBase](./input-base), this component suppo
 | fetchChoices | `(query?: any, idValue?: any) => Promise<SelectChoice[]>` | `undefined` | Function to load choices dynamically |
 | multiple | `boolean` | `false` | Whether multiple selection is allowed |
 | allowTags | `boolean` | `false` | Whether custom values can be entered |
-| allowNull | `boolean` | `true` | Whether the user can empty the selection. With `false`, the select offers no clear button and no close on the last chip of a multiple select; it selects no default, and an empty value stays empty until the user selects a choice |
+| allowNull | `boolean` | `true` | Whether the user can empty the selection. With `false`, the select offers no clear button and no close on the last chip of a multiple select, the menu option of that chip does not deselect it, and Backspace and Delete in the input do not remove a single select's choice or the last chip; it selects no default, and an empty value stays empty until the user selects a choice |
 | noDataText | `RenderContent` | translatable `NoChoices` ("No choices") | Shown in the menu when there are no choices to show. While choices are being fetched, or a debounced fetch is waiting, the menu shows the translatable `Loading` instead. A select with `allowTags` opens no menu without choices |
 | minQueryLength | `number` | `0` | With `fetchChoices`: the length the search text must reach before `fetchChoices` is called for it. See [Dynamic Option Loading](#dynamic-option-loading) |
 | minQueryText | `RenderContent` | translatable `MinQuery` ("Type at least {count} characters", `count` = `minQueryLength`) | Shown in the menu in place of `noDataText` while the search text is shorter than `minQueryLength` |
@@ -159,8 +192,8 @@ Two slots are forwarded to the underlying `v-autocomplete` / `v-combobox`, with 
 `clear` replaces the clear button. It is rendered where the button is: under `allowNull`, while the select accepts
 input, and shown while it holds a value. It takes Vuetify's `clear` slot props, with `props` holding the attributes of
 a clear button in the tab order: `aria-label` (`Clear <label>`, translatable key `ClearField`), `onClick`, `onKeydown`
-(Enter and Space clear, and the select does not see the key) and `onFocus` / `onBlur`. Clearing moves focus to the
-input.
+(Enter and Space clear, and the select does not see the key), `onFocus` / `onBlur`, and `tabindex`: `-1` while the
+menu is open, so that Tab with the menu open passes the control. Clearing moves focus to the input.
 
 ```vue
 <df-select v-model="stop" :choices="stops" label="Stop">

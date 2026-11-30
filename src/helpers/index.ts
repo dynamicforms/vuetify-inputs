@@ -15,4 +15,5 @@ export * from './action';
 export * from './settings';
 export * from './shown-errors';
 export * from './translations';
+export { dateInZone } from './time-zone';
 export { setFileGoneError } from './use-file-upload';

@@ -155,7 +155,7 @@ function calculateTotal() {
 
 <style scoped>
 .values-display {
-  background-color: rgba(var(--v-theme-on-surface), 0.04);
+  background-color: color-mix(in srgb, rgb(var(--v-theme-on-surface)) 4%, transparent);
   padding: 15px;
   border-radius: 4px;
 }

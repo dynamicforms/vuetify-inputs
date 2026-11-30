@@ -279,7 +279,7 @@ export function useInputBase<T = any>(
     label,
     touched,
     density,
-    densityClass: computed(() => `df-density-${density.value}`),
+    densityClass: computed(() => `df-component df-density-${density.value}`),
 
     vuetifyBindings,
   };

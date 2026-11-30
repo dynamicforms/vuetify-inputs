@@ -28,7 +28,7 @@
                 {{ component.label }}
               </div>
             </div>
-            <div style="grid-column: 1/10; border-top: 1px solid rgba(var(--v-theme-on-surface), 0.4)" />
+            <div class="density-separator" />
             <!-- Density rows -->
             <template v-for="density in fieldDensities" :key="density">
               <div class="grid-row">
@@ -54,7 +54,7 @@
                   />
                 </div>
               </div>
-              <div style="grid-column: 1/10; border-top: 1px solid rgba(var(--v-theme-on-surface), 0.4)" />
+              <div class="density-separator" />
             </template>
           </div>
         </div>
@@ -232,7 +232,7 @@ const components = [
   font-weight: 600;
   text-align: right;
   padding-right: 1em;
-  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
+  color: color-mix(in srgb, rgb(var(--v-theme-on-surface)) calc(var(--v-medium-emphasis-opacity) * 100%), transparent);
   font-size: 0.875rem;
 }
 
@@ -240,10 +240,10 @@ const components = [
   font-weight: 600;
   text-align: center;
   padding: 8px 4px;
-  background-color: rgba(var(--v-theme-on-surface), 0.04);
+  background-color: color-mix(in srgb, rgb(var(--v-theme-on-surface)) 4%, transparent);
   border-radius: 4px;
   font-size: 0.75rem;
-  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
+  color: color-mix(in srgb, rgb(var(--v-theme-on-surface)) calc(var(--v-medium-emphasis-opacity) * 100%), transparent);
 }
 
 .component-cell > * {
@@ -256,5 +256,9 @@ const components = [
 
 .hint-row > .v-col > * {
   flex: 1 1 auto;
+}
+.density-separator {
+  grid-column: 1/10;
+  border-top: 1px solid color-mix(in srgb, rgb(var(--v-theme-on-surface)) 40%, transparent);
 }
 </style>

@@ -1,3 +1,5 @@
+import { parseISO } from 'date-fns';
+
 const formatters = new Map<string, Intl.DateTimeFormat>();
 const warnedZones = new Set<string>();
 const hourMs = 3_600_000;
@@ -80,4 +82,26 @@ export function fromWallClock(naive: string, timeZone: string): { naive: string;
   // no match: the time falls into a gap, read with the offset before it
   const instant = matching.length ? Math.min(...matching) : wall - before;
   return { naive: wallClockIn(instant, timeZone), offset: formatOffset(offsetAt(instant, timeZone)) };
+}
+
+const hasOffset = (value: string) => /(?:Z|[+-]\d{2}(?::?\d{2})?)$/i.test(value.slice(10));
+
+/**
+ * The date (`YYYY-MM-DD`) of an ISO 8601 value in `timeZone`.
+ *
+ * A value with a time and an offset (`Z` included) is an instant: its date in `timeZone`, an IANA name, or in the
+ * browser's zone when `timeZone` is not given. With `'wall'`, and for a value without an offset, the date is the
+ * value's date part as written. A value that is not ISO 8601 gives `null`; an unknown zone name is reported once
+ * (`console.warn`) and the browser's zone is used.
+ *
+ * `dateInZone('2026-07-15T23:30:00+02:00', 'Asia/Tokyo')` is `'2026-07-16'`.
+ */
+export function dateInZone(value: string, timeZone?: string): string | null {
+  const date = /^\d{4}-\d{2}-\d{2}/.exec(value)?.[0];
+  const instant = parseISO(value).getTime();
+  if (date == null || Number.isNaN(instant)) return null;
+  if (timeZone === 'wall' || !hasOffset(value)) return date;
+  if (timeZone != null && isKnownTimeZone(timeZone)) return wallClockIn(instant, timeZone).slice(0, 10);
+  const local = new Date(instant);
+  return `${pad(local.getFullYear(), 4)}-${pad(local.getMonth() + 1)}-${pad(local.getDate())}`;
 }

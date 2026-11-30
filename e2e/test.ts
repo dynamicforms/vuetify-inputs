@@ -1,4 +1,4 @@
-import { test as base } from "@playwright/test";
+import { type Page, test as base } from "@playwright/test";
 
 export * from "@playwright/test";
 
@@ -24,3 +24,14 @@ export const test = base.extend<{ stubIcons: void }>({
     { auto: true },
   ],
 });
+
+/**
+ * Waits until every menu in the overlay container has entered: a select's menu takes no click while it fades in.
+ */
+export async function menuEntered(page: Page) {
+  await page.waitForFunction(() =>
+    Array.from(document.querySelectorAll<HTMLElement>(".v-overlay-container .v-overlay__content")).every(
+      (el) => el.style.visibility !== "hidden" && el.getAnimations().length === 0,
+    ),
+  );
+}

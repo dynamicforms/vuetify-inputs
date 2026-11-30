@@ -1,7 +1,7 @@
 <template>
-  <div class="df-label" :class="{ 'allow-wrap': allowWrap }">
+  <div class="df-component df-label" :class="{ 'allow-wrap': allowWrap }">
     <template v-if="label.icon">
-      <cached-icon v-if="label.iconComponent === 'v-icon'" :name="label.icon" size="1.25em" />
+      <cached-icon v-if="label.iconComponent === 'v-icon'" :name="label.icon" />
       <v-img v-else-if="label.iconComponent === 'v-img'" class="icon" :src="label.icon" />
       <component :is="label.iconComponent" v-else :src="label.icon" />
     </template>

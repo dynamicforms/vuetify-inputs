@@ -45,9 +45,15 @@ When `inputType` is set to 'number', the component:
 is not written while the user types, and is set to the nearest bound on blur. The field receives the value after
 that. `min` and `max` do not validate the field; a range the field refuses is a `ValueInRange` validator.
 
-A value outside `min` and `max`, or with more decimals than `precision`, is shown corrected from the start, and the
-corrected value is written when the user enters the field: focuses it or presses one of its step controls. Until then
-the field keeps its value.
+A bound value outside `min` and `max`, or with more decimals than `precision`, is kept until the user leaves the
+field. A value outside `min` and `max` is shown as it is, in Vuetify's error state; a value with more decimals is shown
+rounded to `precision` and in full while the field has focus. On blur `v-number-input` writes the value set to the
+nearest bound and rounded to `precision`.
+
+While the field has focus, its text has no trailing decimal zeros beyond `minFractionDigits` (set through
+`passthroughAttrs`): `v-number-input` trims them on focus, and `df-input` trims them after a step with the arrow keys or
+the step controls (`10.99` stepped by 0.01 shows `11`). A digit typed after the step is appended (`115`). On blur the
+text shows `precision` decimals again (`115.00`).
 
 ### Any decimal separator
 

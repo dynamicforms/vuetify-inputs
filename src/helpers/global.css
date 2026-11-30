@@ -1,8 +1,8 @@
-.cached-icon-wrapper {
-  display: inline-block;
-  margin-bottom: -.25em;
-  width: 1.5em;
-  height: 1.5em;
+/* every component root and every overlay the library renders: cached-icons inside are 1.5em of the text around them,
+   the size of a v-icon, and reach .1667em below the baseline */
+.df-component {
+  --cached-icon-size: 1.5em;
+  --cached-icon-descent: .1667em;
 }
 
 /* visibility 'invisible': Vuetify ships .d-none for 'hidden' but nothing that keeps the element's box, which is what
@@ -142,7 +142,7 @@
 .df-density-inline .v-field__append-inner,
 .df-density-inline .v-field__clearable,
 .df-density-inline .v-selection-control {
-  padding: 0 !important;
+  padding: 0;
   min-height: 1em;
   mask-image: none;
 }
@@ -169,16 +169,17 @@
     margin-bottom: 2px;
 }
 
-.v-autocomplete--single.v-autocomplete--chips .v-field__input .v-autocomplete__selection:first-child {
+.v-autocomplete--single.v-autocomplete--chips[class*="df-density-"] .v-field__input
+  .v-autocomplete__selection:nth-child(1 of .v-autocomplete__selection) {
     margin-left: -10px;
 }
 
-.v-file-input .v-field-label {
-    visibility: visible !important;
+.df-input-wrapper > .v-file-input .v-field-label {
+    visibility: visible;
 }
 
-.v-file-input .v-field__outline .v-field-label {
-    visibility: hidden !important;
+.df-input-wrapper > .v-file-input .v-field__outline .v-field-label {
+    visibility: hidden;
 }
 
 

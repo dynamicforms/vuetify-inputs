@@ -1,10 +1,19 @@
+import { readdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 import vuetify from 'vite-plugin-vuetify';
-import { defineConfig } from 'vitepress';
+import { defineConfig, postcssIsolateStyles } from 'vitepress';
 import { crosslinksConfig } from 'vitepress-plugin-crosslinks';
+
+// every vuetify/components/<Name> entry point
+const vuetifyComponentsDir = join(dirname(createRequire(import.meta.url).resolve('vuetify')), 'components');
+const vuetifyComponentEntries = readdirSync(vuetifyComponentsDir, { withFileTypes: true })
+  .filter((entry) => entry.isDirectory())
+  .map((entry) => `vuetify/components/${entry.name}`);
 
 export default defineConfig({
   title: 'DynamicForms Vuetify Inputs',
-  description: 'Vuetify 3 fields that share one layout, so text fields, selects, checkboxes and date pickers align. Density and variant are set per app, section or field.',
+  description: 'Vuetify 4 fields that share one layout, so text fields, selects, checkboxes and date pickers align. Density and variant are set per app, section or field.',
   srcExclude: ['readme.md'],
   transformHead({ pageData, siteConfig }) {
     const path = pageData.relativePath.replace(/(^|\/)index\.md$/, '$1').replace(/\.md$/, '.html');
@@ -94,8 +103,21 @@ export default defineConfig({
   },
   vite: {
     plugins: [vuetify()],
+    css: {
+      postcss: {
+        // a demo renders as in an application: the page's styles (.vp-doc, not layered, and the base reset) do not
+        // reach inside it or the overlays it opens
+        plugins: [
+          postcssIsolateStyles({
+            prefix: ':not(:where(.demo-container, .demo-container *, .v-overlay-container, .v-overlay-container *))',
+          }),
+        ],
+      },
+    },
     optimizeDeps: {
-      include: ['vuetify'],
+      // all of Vuetify in one pre-bundle: a module served outside it has its own overlay stack in dev, and a menu
+      // opened in a dialog then renders behind the dialog
+      include: ['vuetify', 'vuetify/components', 'vuetify/directives', ...vuetifyComponentEntries],
     },
     ssr: {
       noExternal: [
