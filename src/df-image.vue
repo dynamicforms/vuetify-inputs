@@ -207,7 +207,7 @@ async function pasteFromClipboard() {
 }
 .df-image-wrapper.df-image-dragging {
   border-color: rgb(var(--v-theme-primary));
-  background-color: rgba(var(--v-theme-primary), 0.08);
+  background-color: color-mix(in srgb, rgb(var(--v-theme-primary)) 8%, transparent);
 }
 .df-image-wrapper.df-image-disabled .df-image-placeholder,
 .df-image-wrapper.df-image-disabled .df-image-preview-label {
@@ -267,7 +267,7 @@ async function pasteFromClipboard() {
   height: 32px;
   border-radius: 50%;
   cursor: pointer;
-  background-color: rgba(var(--v-theme-surface), 0.9);
+  background-color: color-mix(in srgb, rgb(var(--v-theme-surface)) 90%, transparent);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
 }
 .df-image-replace-btn {

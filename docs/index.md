@@ -1,5 +1,5 @@
 ---
-title: 'Consistent Vuetify 3 form inputs'
+title: 'Consistent Vuetify 4 form inputs'
 layout: home
 hero:
   name: DynamicForms Vuetify Inputs

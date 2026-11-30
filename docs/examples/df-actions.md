@@ -183,6 +183,10 @@ With this configuration:
 A breakpoint inherits the options it does not set from the smaller ones; see
 [How a breakpoint is resolved](/examples/responsive-render-options#how-a-breakpoint-is-resolved).
 
+The current breakpoint is Vuetify's display breakpoint (`useDisplay()`), so the widths are the application's
+`display.thresholds`. With Vuetify's default thresholds, `sm` starts at 600 px, `md` at 840 px, `lg` at 1145 px and
+`xl` at 1545 px. Vuetify's `xxl` renders the `xl` options.
+
 ### Action Execution
 
 Actions are executed through the `actions` array, which holds `FieldActionBase` handlers from
