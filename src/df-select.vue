@@ -27,7 +27,7 @@
     :multiple="multiple"
     :loading="loading"
     :hide-selected="false"
-    :menu-props="{ maxHeight: '400' }"
+    :menu-props="{ maxHeight: '400', contentClass: 'df-component' }"
     :list-props="listProps"
     :search="searchText"
     v-bind="{ ...vuetifyBindings, ...inputAttrs(chipCount()) }"

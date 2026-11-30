@@ -1,8 +1,8 @@
-/* vue-cached-icon's own unlayered rule sizes the wrapper at 1em: a larger font size makes the icon 1.5em of the text
-   around it, the size of a v-icon */
-.cached-icon-wrapper {
-  font-size: 1.5em;
-  margin-bottom: -.1667em;
+/* every component root and every overlay the library renders: cached-icons inside are 1.5em of the text around them,
+   the size of a v-icon, and reach .1667em below the baseline */
+.df-component {
+  --cached-icon-size: 1.5em;
+  --cached-icon-descent: .1667em;
 }
 
 /* visibility 'invisible': Vuetify ships .d-none for 'hidden' but nothing that keeps the element's box, which is what

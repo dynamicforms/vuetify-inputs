@@ -16,7 +16,7 @@
 
     <v-divider vertical inset class="mx-1" />
 
-    <v-menu>
+    <v-menu content-class="df-component">
       <template #activator="{ props: menuProps }">
         <v-btn v-bind="{ ...toolbarButtonProps, ...menuProps }">
           {{ headingLabel }}
@@ -35,7 +35,7 @@
       </v-list>
     </v-menu>
 
-    <v-menu>
+    <v-menu content-class="df-component">
       <template #activator="{ props: menuProps }">
         <v-btn v-bind="{ ...toolbarButtonProps, ...menuProps }">
           {{ t('Style') }}
@@ -70,7 +70,11 @@
         <cached-icon name="mdi-minus" />
       </v-btn>
 
-      <v-menu :close-on-content-click="false" @update:model-value="(shown: boolean) => shown && openLinkMenu()">
+      <v-menu
+        content-class="df-component"
+        :close-on-content-click="false"
+        @update:model-value="(shown: boolean) => shown && openLinkMenu()"
+      >
         <template #activator="{ props: menuProps }">
           <v-btn v-bind="{ ...toolbarButtonProps, ...menuProps }" icon :title="t('Link')" :active="state.link">
             <cached-icon name="mdi-link-variant" />
@@ -99,7 +103,7 @@
         </v-card>
       </v-menu>
 
-      <v-menu :close-on-content-click="false">
+      <v-menu content-class="df-component" :close-on-content-click="false">
         <template #activator="{ props: menuProps }">
           <v-btn v-bind="{ ...toolbarButtonProps, ...menuProps }" icon :title="t('Image')">
             <cached-icon name="mdi-image-plus" />
@@ -127,7 +131,7 @@
       </v-menu>
       <input ref="imageInput" type="file" accept="image/*" class="d-none" @change="onImageFileChosen" />
 
-      <v-menu :close-on-content-click="false">
+      <v-menu content-class="df-component" :close-on-content-click="false">
         <template #activator="{ props: menuProps }">
           <v-btn v-bind="{ ...toolbarButtonProps, ...menuProps }" icon :title="t('MediaEmbed')">
             <cached-icon name="mdi-video-plus" />
@@ -150,7 +154,7 @@
         </v-card>
       </v-menu>
 
-      <v-menu>
+      <v-menu content-class="df-component">
         <template #activator="{ props: menuProps }">
           <v-btn v-bind="{ ...toolbarButtonProps, ...menuProps }" icon :title="t('Table')">
             <cached-icon name="mdi-table" />

@@ -1,7 +1,7 @@
 <template>
   <div
     v-if="actionsRef.length > 0"
-    class="text-end df-actions"
+    class="text-end df-component df-actions"
     :class="{
       'df-actions--simple': simple,
       'button-group': showAsGroup === 'grouped' || showAsGroup === 'grouped-no-borders',

@@ -58,6 +58,7 @@
               v-model="part.menuShown.value"
               :close-on-content-click="false"
               :capture-focus="false"
+              content-class="df-component"
               activator="parent"
               :activator-props="fieldMenuActivatorProps"
               :content-props="
