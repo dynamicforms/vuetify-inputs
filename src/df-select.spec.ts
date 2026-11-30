@@ -429,6 +429,38 @@ describe('DfSelect', () => {
       expect(closeButtons(wrapper)).toEqual([false]);
       expect(control.value).toEqual(['a']);
     });
+
+    // opens the menu and clicks the option with `text`; the option of a chosen choice toggles it off
+    async function clickOption(wrapper: ReturnType<typeof mountSelect>, text: string) {
+      (wrapper.find(SEARCH_INPUT).element as HTMLInputElement).focus();
+      await wrapper.find('.v-field').trigger('mousedown');
+      await flushPromises();
+      const option = Array.from(document.querySelectorAll<HTMLElement>('.v-overlay-container [role="option"]')).find(
+        (el) => el.textContent?.includes(text),
+      );
+      expect(option, `option ${text}`).toBeDefined();
+      option!.click();
+      await flushPromises();
+    }
+
+    it('keeps the last choice when its option is clicked in the menu', async () => {
+      const control = new Field<number[] | null>({ value: [1, 2] });
+      const writes = recordWrites(control);
+      const wrapper = mountAttached({ control, multiple: true, allowNull: false, choices: ALL_CHOICES });
+      await flushPromises();
+
+      await clickOption(wrapper, 'Choice 1');
+      expect(control.value).toEqual([2]);
+
+      await clickOption(wrapper, 'Choice 2');
+      expect(control.value).toEqual([2]);
+      expect(writes).toEqual([[2]]);
+      expect(chipTexts(wrapper)).toEqual(['Choice 2']);
+      expect(
+        document.querySelector('.v-overlay-container [role="option"][aria-selected="true"]')?.textContent,
+      ).toContain('Choice 2');
+      wrapper.unmount();
+    });
   });
 
   describe('removing the selection with the keyboard', () => {

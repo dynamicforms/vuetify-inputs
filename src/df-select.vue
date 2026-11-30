@@ -514,6 +514,11 @@ function onSelect(/* val: any */) {
       multiple.value && Array.isArray(selected.value) ? withHiddenIds(selected.value) : selected.value,
       multiple.value,
     );
+    // without allowNull, a selection of a multiple select keeps its last choice: the menu toggles a selected option off
+    if (!allowNull.value && multiple.value && isEmptyValue(mcVal)) {
+      syncSelected(currentValue());
+      return;
+    }
     setResultingValue(mcVal);
   });
 }

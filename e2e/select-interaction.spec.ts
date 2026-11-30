@@ -535,6 +535,37 @@ test.describe("select with fetchChoices", () => {
     await expect(chips(select)).toHaveCount(1);
     await expect(languageValue(page)).toHaveText(/\[\s*"ruby"\s*\]/);
   });
+
+  test('with "Allow null" off, a click, Enter or Space on the option of the last chip keeps it chosen', async ({
+    page,
+  }) => {
+    await openLanguages(page);
+    await ajaxCheckbox(page, "Multiple choice").check();
+    await ajaxCheckbox(page, "Allow null").uncheck();
+    const select = languageSelect(page);
+
+    await textInput(select).click();
+    await page.keyboard.type("Ru");
+    const ruby = option(page, /Ruby\W+Dynamically typed/);
+    await ruby.click(FETCH);
+    await expect(languageValue(page)).toHaveText(/\[\s*"ruby"\s*\]/);
+    await expect(ruby).toHaveAttribute("aria-selected", "true", FETCH);
+
+    await ruby.click();
+    await expect(ruby).toHaveAttribute("aria-selected", "true");
+    await ruby.press("Enter");
+    await expect(ruby).toHaveAttribute("aria-selected", "true");
+    await ruby.press(" ");
+    await expect(ruby).toHaveAttribute("aria-selected", "true");
+    await expect(chips(select)).toHaveCount(1);
+    await expect(chips(select)).toContainText("Ruby");
+    await expect(languageValue(page)).toHaveText(/\[\s*"ruby"\s*\]/);
+
+    await page.keyboard.press("Escape");
+    await clickElsewhere(ajaxDemo(page));
+    await expect(chips(select)).toHaveCount(1);
+    await expect(languageValue(page)).toHaveText(/\[\s*"ruby"\s*\]/);
+  });
 });
 
 test.describe("single select without allowNull", () => {
