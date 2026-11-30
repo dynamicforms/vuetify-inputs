@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   except those of `.df-sr-only` and `--v-textarea-control-height`.
 - **Breaking:** the single-chip offset of a select and the label rules of a file input apply only to df components;
   an application's own `v-autocomplete` and `v-file-input` are not styled by the library.
+- **Breaking:** the peer dependency `vue-cached-icon` is `^3.3.0`. The library sizes icons only inside df components:
+  it sets `--cached-icon-size: 1.5em` and `--cached-icon-descent: .1667em` on the class `df-component`, which every
+  component's root element and the content of the menus the components open carry. The application's own
+  `cached-icon`s outside df components render at 1em. `useInputBase()`'s `densityClass` includes `df-component`.
 - **Breaking:** `DfInput` with `input-type="number"`: a bound value outside `min` and `max`, or with more decimals than
   `precision`, is kept until the user leaves the field; on blur `v-number-input` writes it set to the nearest bound and
   rounded to `precision`. Entering the field does not write a correction; a step control writes the stepped value,

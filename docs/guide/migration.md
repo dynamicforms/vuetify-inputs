@@ -50,6 +50,24 @@ Vuetify 4 has no global reset of margins and paddings. The library sets the spac
 
 The application's unlayered rules for these elements (e.g. `p { margin: … }`) override this spacing.
 
+### Icons outside df components are not enlarged
+
+The stylesheet no longer sets the size of every `cached-icon` of the application. It sets the custom properties of
+`vue-cached-icon` 3.3 (`--cached-icon-size: 1.5em`, `--cached-icon-descent: .1667em`) on the class `df-component`,
+which only the library's components and the menus they open carry ([Icon size](/examples/configuration#icon-size)).
+The application's own `cached-icon`s render at `vue-cached-icon`'s 1em. To keep them at 1.5em, set the properties on
+`:root` or on the ancestor that holds them:
+
+```css
+:root {
+  --cached-icon-size: 1.5em;
+  --cached-icon-descent: .1667em;
+}
+```
+
+A component of the application built on `useInputBase()` that binds `densityClass` on its root element carries
+`df-component` and sizes its icons as the library's components do.
+
 ### Number input corrects on blur
 
 `DfInput` with `input-type="number"` no longer writes a correction when the field is entered. A bound value outside
@@ -79,6 +97,8 @@ highlight and takes no dropped file.
    library's rules.
 5. Add `Validators.MinValue` / `MaxValue` where a number field must hold a valid value before the user leaves it.
 6. Update tests that send a `dragover` without files to a `DfFile`.
+7. Install `vue-cached-icon` `^3.3.0`, and set `--cached-icon-size` / `--cached-icon-descent` where the application's
+   own icons must stay at 1.5em.
 
 ## Upgrading to v0.16.0 (from v0.15.x)
 

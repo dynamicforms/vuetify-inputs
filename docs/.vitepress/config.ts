@@ -106,8 +106,12 @@ export default defineConfig({
     css: {
       postcss: {
         // a demo renders as in an application: the page's styles (.vp-doc, not layered, and the base reset) do not
-        // reach inside it
-        plugins: [postcssIsolateStyles({ prefix: ':not(:where(.demo-container, .demo-container *))' })],
+        // reach inside it or the overlays it opens
+        plugins: [
+          postcssIsolateStyles({
+            prefix: ':not(:where(.demo-container, .demo-container *, .v-overlay-container, .v-overlay-container *))',
+          }),
+        ],
       },
     },
     optimizeDeps: {

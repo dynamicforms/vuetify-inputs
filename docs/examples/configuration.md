@@ -109,8 +109,9 @@ The stylesheet is a single file with every style the components need beyond Vuet
   floating labels and reduce padding and minimum heights to fit a table cell.
 - the `invisible` class for the visibility `'invisible'`: it hides an element and keeps its box. Vuetify has `d-none`,
   used for `'hidden'`, but no class that keeps the box.
-- the components' own styles: the `df-actions` button group, the multi-row select, label layout, the cached-icon
-  wrapper, and the RTF editor's toolbar and content area, styled to follow the application's Vuetify theme.
+- the components' own styles: the `df-actions` button group, the multi-row select, label layout, the size of icons
+  (see [Icon size](#icon-size)), and the RTF editor's toolbar and content area, styled to follow the application's
+  Vuetify theme.
 
 ### Cascade layer
 
@@ -127,7 +128,42 @@ Vuetify's component styles (`vuetify-components`) whatever their specificity. Vu
 rules, also on a df component. Import `vuetify/styles` before `vuetify/components`: a component stylesheet loaded first
 declares `vuetify-components` before `vuetify-core`, and the core reset then overrides component styles.
 
-The `.cached-icon-wrapper` rule (font size and bottom margin) applies to every `cached-icon` of the application.
+### Icon size
+
+The components draw their icons with `cached-icon` from `vue-cached-icon` (3.3 or newer), which sizes an icon by two
+inherited custom properties:
+
+| Property | Library value | `vue-cached-icon` default | Meaning |
+| --- | --- | --- | --- |
+| `--cached-icon-size` | `1.5em` | `1em` | The icon's size, relative to the font size of the text around it |
+| `--cached-icon-descent` | `.1667em` | `0px` | How far the icon reaches below the baseline, in the icon's own `em` |
+
+The library sets both on the class `df-component`, which every component puts on its root element, and which also
+marks the content of the menus the components open (select choices, the date and colour pickers, the RTF toolbar's
+menus): that content is rendered in an overlay outside the component's element and inherits nothing from it. An icon
+in a df component is therefore 1.5em of its text, the size of a `v-icon`; `cached-icon`s of the application outside
+df components keep `vue-cached-icon`'s 1em.
+
+`useInputBase()` includes `df-component` in `densityClass`, so a component built on it carries the class on the element
+that binds `densityClass`.
+
+The application overrides the values on any element inside a df component, or on the class itself. The library's rule
+is in its [cascade layer](#cascade-layer), so an unlayered rule wins whatever its specificity:
+
+```css
+/* every df component */
+.df-component {
+  --cached-icon-size: 1.25em;
+}
+
+/* label icons only */
+.df-label {
+  --cached-icon-size: 1.25em;
+}
+```
+
+Setting the properties on `:root` or another ancestor sizes the application's own `cached-icon`s; inside df components
+the library's values on `.df-component` take precedence, because the class is closer to the icon.
 
 Each component puts its resolved density on its root element as `df-density-default`, `df-density-comfortable`,
 `df-density-compact` or `df-density-inline`, and the rules above select by those classes. Without the import, fields
