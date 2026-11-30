@@ -129,7 +129,7 @@ import {
   startOfMonth,
   startOfWeek,
 } from 'date-fns';
-import { ref, computed, watch, toRefs, unref, useId, type Ref } from 'vue';
+import { ref, computed, nextTick, watch, toRefs, unref, useId, type Ref } from 'vue';
 
 import { DfDateTimeProps } from './dynamicforms-component-props';
 import {
@@ -565,8 +565,11 @@ function onKeydown(event: KeyboardEvent) {
 // Focus selects the text, so typing replaces it. A focusing click would put the caret at the pointer on mouseup and
 // remove the selection.
 let pointerFocus = false;
+// the part's input that has the focus
+let focusedPart: HTMLInputElement | null = null;
 function selectText(event: FocusEvent) {
-  (event.target as HTMLInputElement).select();
+  focusedPart = event.target as HTMLInputElement;
+  focusedPart.select();
 }
 function markPointerFocus(event: MouseEvent) {
   pointerFocus = event.target instanceof HTMLInputElement && event.target !== document.activeElement;
@@ -617,6 +620,19 @@ function showValue() {
   timeInvalid.value = unreadable.value?.part === 'time';
 }
 watch([dateDisplay, timeDisplay, unreadable], showValue, { immediate: true });
+
+// Text set into the focused part while it is empty or wholly selected is selected once rendered, so typing replaces it:
+// a part focused before the other part's value is read shows the text that value gives it.
+watch([dateText, timeText], () => {
+  const input = focusedPart;
+  if (!input || document.activeElement !== input) return;
+  const before = input.value;
+  if (before !== '' && (input.selectionStart !== 0 || input.selectionEnd !== before.length)) return;
+  nextTick(() => {
+    const lost = input.value !== before && input.selectionStart === input.selectionEnd;
+    if (lost && document.activeElement === input) input.select();
+  });
+});
 
 // a control that is replaced gives up the errors to the control that replaces it
 watch(

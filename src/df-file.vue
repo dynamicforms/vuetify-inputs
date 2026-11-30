@@ -90,13 +90,27 @@ function fileInputAria(controlProps: InputBaseControlProps) {
 
 const canDownload = computed(() => !selectedFile.value && !!value.value && !!props.comms.getDownloadUrl);
 
+// the browser takes the file name of a blob: or data: URL from the `download` attribute alone; for any other URL an
+// empty attribute lets it use Content-Disposition or the URL's last path segment
+function downloadName(url: string, fileIdentifier: string): string {
+  if (!/^(blob|data):/i.test(url)) return '';
+  // only an identifier that is itself a URL has a query, a fragment and percent-encoding
+  if (!/^([a-z][a-z0-9+.-]*:|\/)/i.test(fileIdentifier)) return fileIdentifier.split('/').pop() ?? '';
+  const segment = fileIdentifier.split(/[?#]/, 1)[0].split('/').pop() ?? '';
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
 async function downloadFile() {
   if (!value.value || !props.comms.getDownloadUrl) return;
 
   const url = await props.comms.getDownloadUrl(value.value);
   const link = document.createElement('a');
   link.href = url;
-  link.download = '';
+  link.download = downloadName(url, String(value.value));
   link.rel = 'noopener';
   link.click();
 }

@@ -1,5 +1,5 @@
 import Form from '@dynamicforms/vue-forms';
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import DfFile from '@/df-file.vue';
@@ -87,6 +87,55 @@ describe('DfFile', () => {
 
     expect(wrapper.find('.df-file-download-btn').exists()).toBe(false);
   });
+
+  async function downloadAttribute(url: string, identifier: string) {
+    comms.getDownloadUrl = vi.fn(async () => url);
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    try {
+      const wrapper = mountFile({ modelValue: identifier });
+      await wrapper.find('.df-file-download-btn').trigger('click');
+      await flushPromises();
+      const link = click.mock.contexts[0] as HTMLAnchorElement;
+      expect(link.getAttribute('href')).toBe(url);
+      return link.getAttribute('download');
+    } finally {
+      click.mockRestore();
+    }
+  }
+
+  it.each([
+    ['contracts/doc.pdf', 'doc.pdf'],
+    ['doc.pdf', 'doc.pdf'],
+    ['uploads/Invoice #12.pdf', 'Invoice #12.pdf'],
+    ['uploads/report?final.pdf', 'report?final.pdf'],
+    ['uploads/a%41.pdf', 'a%41.pdf'],
+    ['contracts/', ''],
+  ])('names a blob URL download after the last path segment of identifier %s as is', async (identifier, name) => {
+    expect(await downloadAttribute('blob:mock-url', identifier)).toBe(name);
+  });
+
+  it.each([
+    ['https://cdn.example.com/contracts/doc.pdf', 'doc.pdf'],
+    ['https://cdn.example.com/contracts/doc.pdf?v=2', 'doc.pdf'],
+    ['s3://bucket/contracts/doc.pdf#page=3', 'doc.pdf'],
+    ['https://cdn.example.com/contracts/doc.pdf?a=b/c#x/y', 'doc.pdf'],
+    ['/media/contracts/my%20report%C3%A9.pdf', 'my reporté.pdf'],
+    ['/media/contracts/100%.pdf', '100%.pdf'],
+    ['/media/contracts/', ''],
+  ])('names a blob URL download after URL identifier %s, decoded, without query', async (identifier, name) => {
+    expect(await downloadAttribute('blob:mock-url', identifier)).toBe(name);
+  });
+
+  it('names a data URL download after the file identifier', async () => {
+    expect(await downloadAttribute('data:text/plain,hello', 'notes/readme.txt')).toBe('readme.txt');
+  });
+
+  it.each(['https://files.example.com/download/doc.pdf', '/api/files/3f2a/download'])(
+    'leaves the name of a download from %s to the browser',
+    async (url) => {
+      expect(await downloadAttribute(url, '3f2a9c1e-uuid')).toBe('');
+    },
+  );
 
   it('downloads the existing file through comms.getDownloadUrl', async () => {
     comms.getDownloadUrl = vi.fn(async () => 'blob:mock-url');

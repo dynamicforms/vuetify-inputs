@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.17.1] - 2026-11-30
+
+### Fixed
+
+- A field whose focus moves from its clear button back to its input (Shift+Tab in Firefox, `focus()` from a script in
+  any browser) stays focused: typing into a `df-select` opens its menu filtered by the typed text.
+- A Tab or Shift+Tab that closes the menu of a `df-select` leaves the focus where the browser moves it; in Firefox
+  the input took it back, so Shift+Tab from an open menu needed a second press to reach a chip's close button.
+- `df-datetime`: text a value sets into the focused date or time part (the time a typed date gives the time part
+  reached with Tab) is selected, so typing replaces it; in Firefox the typed time was appended to it.
+- `df-select`: the empty search input of a single select stays beside the chosen option in a narrow field; with a
+  font whose digits are wide it wrapped to a line of its own and made the field taller.
+- `df-file`: a download from a `blob:` or `data:` URL is named after the last path segment of the file identifier; the
+  browser saved it under a generated name. An identifier that is a URL (it has a scheme or starts with `/`) loses its
+  query and fragment and is percent-decoded, any other is used as is. Any other download URL is named by the browser:
+  from the response's Content-Disposition header, otherwise from the URL.
+
 ## [0.17.0] - 2026-11-30
 
 ### Changed

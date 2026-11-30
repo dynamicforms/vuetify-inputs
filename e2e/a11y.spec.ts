@@ -58,6 +58,9 @@ async function settle(page: Page) {
   );
 }
 
+// The states before a scan are awaited with locator.waitFor(): an axe scan after expect().toBeVisible() crashes the
+// Firefox page of Playwright.
+
 // one `<rule id>: <element>` entry per violating node; the element is named by its component, label and tag, not by
 // generated ids or its position in the page
 async function scan(page: Page): Promise<string[]> {
@@ -142,7 +145,7 @@ for (const slug of pages) {
 test('df-select with the menu open', async ({ page }) => {
   await open(page, 'df-select');
   await page.locator('.demo-container').first().locator('.v-input').first().locator('.v-field').click();
-  await expect(page.locator('.v-overlay-container .v-overlay--active .v-list-item').first()).toBeVisible();
+  await page.locator('.v-overlay-container .v-overlay--active .v-list-item').first().waitFor();
   check(states.selectMenu, await scan(page));
 });
 
@@ -154,44 +157,46 @@ test('df-select with loaded choices: two-line options, minimum query text, no da
   await input.fill('Ja');
   // the debounced fetch starts; scan() waits for it to end
   await expect(page.locator('.v-progress-linear--active')).toHaveCount(1, FETCH);
-  await expect(menu.getByRole('option', { name: 'Java Statically typed' })).toBeVisible(FETCH);
+  await menu.getByRole('option', { name: 'Java Statically typed' }).waitFor(FETCH);
   check(states.selectLoadedOptions, await scan(page));
 
+  // the open menu covers the checkbox
+  await input.press('Escape');
   await minimumQueryCheckbox(page).check();
   await input.fill('J');
-  await expect(menu.getByText(MIN_QUERY_TEXT)).toBeVisible();
+  await menu.getByText(MIN_QUERY_TEXT).waitFor();
   check(states.selectLoadedMinQuery, await scan(page));
 
   await input.fill('xyz');
-  await expect(menu.getByText(NO_DATA_TEXT)).toBeVisible(FETCH);
+  await menu.getByText(NO_DATA_TEXT).waitFor(FETCH);
   check(states.selectLoadedNoData, await scan(page));
 });
 
 test('df-datetime with the picker open', async ({ page }) => {
   await open(page, 'df-datetime');
   await page.locator('.v-card', { hasText: 'Date Only Example' }).first().locator('input').click();
-  await expect(page.locator('.v-overlay-container .v-overlay--active')).toBeVisible();
+  await page.locator('.v-overlay-container .v-overlay--active').waitFor();
   check(states.datetimePicker, await scan(page));
 });
 
 test('df-color with the picker open', async ({ page }) => {
   await open(page, 'df-color');
   await page.locator('.vp-doc .v-input').first().locator('input').click();
-  await expect(page.locator('.v-overlay-container .v-overlay--active .v-color-picker')).toBeVisible();
+  await page.locator('.v-overlay-container .v-overlay--active .v-color-picker').waitFor();
   check(states.colorPicker, await scan(page));
 });
 
 test('df-color with the hexagon palette open', async ({ page }) => {
   await open(page, 'df-color');
   await page.locator('.v-card', { hasText: 'Hexagon Palette Example' }).first().locator('input').first().click();
-  await expect(page.locator('.v-overlay-container .v-overlay--active .df-hexagon-palette')).toBeVisible();
+  await page.locator('.v-overlay-container .v-overlay--active .df-hexagon-palette').waitFor();
   check(states.colorPalette, await scan(page));
 });
 
 test('df-actions in simple mode', async ({ page }) => {
   await open(page, 'df-actions');
   await page.locator('.actions-demo .v-checkbox', { hasText: 'Simple' }).locator('input').check();
-  await expect(page.locator('.actions-demo .df-action-simple').first()).toBeVisible();
+  await page.locator('.actions-demo .df-action-simple').first().waitFor();
   check(states.actionsSimple, await scan(page));
 });
 

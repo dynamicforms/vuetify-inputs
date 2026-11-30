@@ -17,7 +17,7 @@
     ref="dfSelectRef"
     v-model="selected"
     :class="[densityClass, visibilityClass, { 'df-select-multirow': isMultiline, 'df-select-single': !multiple }]"
-    :style="{ '--df-select-search-width': `${(searchText?.length ?? 0) + 1}ch` }"
+    :style="{ '--df-select-search-width': searchText ? `${searchText.length + 1}ch` : '2px' }"
     :items="options"
     :return-object="false"
     chips
@@ -140,6 +140,7 @@ import {
   unref,
   useAttrs,
   useId,
+  type VNode,
   watch,
 } from 'vue';
 import { CachedIcon } from 'vue-cached-icon';
@@ -643,8 +644,15 @@ const closingByTab = ref(false);
 // the clear button is out of the tab order while the menu is open, so that Tab moves past the field
 const clearTabindex = computed(() => (menuOpen.value || closingByTab.value ? -1 : undefined));
 
-// closes the menu on Tab; the browser then moves the focus from the input
+// the menu's overlay content element while it is mounted
+let menuContent: HTMLElement | null = null;
+
+// Closes the menu on Tab or Shift+Tab; the browser then moves the focus from the input. The close counts as a mousedown
+// outside the menu: otherwise Vuetify focuses the input once the menu has closed, also after a browser that moves the
+// focus first (Firefox) has moved it to an element of the field, such as a chip's close button.
 function closeOnTab(state: SelectState) {
+  const clickOutside = (menuContent as any)?._clickOutside;
+  if (clickOutside) clickOutside.lastMousedownWasOutside = true;
   keptClosed.value = true;
   closingByTab.value = true;
   setTimeout(() => {
@@ -671,7 +679,8 @@ function onMenuKey(event: KeyboardEvent, fromMenu: boolean): boolean {
   if (event.key === 'Tab') {
     if (event.shiftKey) {
       event.stopPropagation();
-      closeMenu(state);
+      searchInput()?.focus();
+      closeOnTab(state);
       return true;
     }
     const item = highlightedItem(state, event.target);
@@ -739,6 +748,12 @@ const menuProps = {
     onKeydownCapture: (event: KeyboardEvent) => onMenuKey(event, true),
     onFocusin: onMenuFocusin,
     onFocusout: onMenuFocusout,
+    onVnodeMounted: (vnode: VNode) => {
+      menuContent = vnode.el as HTMLElement;
+    },
+    onVnodeUnmounted: () => {
+      menuContent = null;
+    },
   },
   transition: { component: DfSelectMenuTransition },
 };
@@ -966,8 +981,9 @@ emitModelValueDisplay();
 
 <style scoped>
 /* Vuetify gives the search input a minimum width of 64px, which wraps it under a long chip of a single select before
-   anything is typed. The input's minimum width is the text typed into it, up to the width of the
-   field: it stays beside the chip while the text fits there, and wraps to a line of its own when it does not */
+   anything is typed. The input's minimum width is the text typed into it plus a character, up to the width of the
+   field, and the caret's 2px while it is empty: it stays beside the chip while the text fits there, and wraps to a line
+   of its own when it does not */
 .df-select-single :deep(.v-field__input > input) {
   min-width: min(var(--df-select-search-width), 100%);
 }

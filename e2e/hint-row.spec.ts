@@ -7,7 +7,7 @@ function controlBottoms(page: import('@playwright/test').Page) {
   return page
     .locator('.hint-row')
     .evaluate((row) => [...row.querySelectorAll(':scope > .v-col')].map((col) =>
-      Math.round(col.querySelector('.v-field')!.getBoundingClientRect().bottom),
+      col.querySelector('.v-field')!.getBoundingClientRect().bottom,
     ),
   );
 }
@@ -21,6 +21,7 @@ for (const variant of ['outlined', 'underlined', 'plain']) {
 
     const bottoms = await controlBottoms(page);
     expect(bottoms).toHaveLength(4);
-    expect(new Set(bottoms).size).toBe(1);
+    // level: within a pixel, as the fields' fractional positions round differently
+    expect(Math.max(...bottoms) - Math.min(...bottoms), `control bottoms ${bottoms.join(', ')}`).toBeLessThan(1);
   });
 }

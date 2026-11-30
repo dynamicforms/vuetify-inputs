@@ -34,9 +34,10 @@ async function rendered(select: Locator): Promise<Locator> {
   return select;
 }
 
-// the user clicks on the card title of the demo, outside of every field
+// the user clicks on the card title of the demo, outside of every field, at its left edge, which an open menu that
+// opens upwards from a field does not cover
 async function clickElsewhere(container: Locator) {
-  await container.locator(".v-card-title").first().click();
+  await container.locator(".v-card-title").first().click({ position: { x: 4, y: 10 } });
 }
 
 async function isFocused(locator: Locator): Promise<boolean> {
@@ -47,6 +48,8 @@ async function isFocused(locator: Locator): Promise<boolean> {
 function collectWarnings(page: Page): string[] {
   const messages: string[] = [];
   page.on("console", (message) => {
+    // Firefox's notice about scroll-linked positioning is a browser performance hint, not a warning of the page
+    if (message.text().includes("scroll-linked positioning effect")) return;
     if (message.type() === "warning" || message.type() === "error") {
       messages.push(message.text());
     }
@@ -188,6 +191,8 @@ test.describe("multiple select with static choices", () => {
       name: "Clear Choose your fruit",
     });
     await expect(chips(select)).toHaveText(["Banana", "Cherry", "Durian"]);
+    // the clear button returns to the tab order once the menu has closed
+    await expect(clear).not.toHaveAttribute("tabindex", "-1");
     await page.keyboard.press("Shift+Tab");
     await expect(clear).toBeFocused();
     await page.keyboard.press("Shift+Tab");
@@ -1284,6 +1289,32 @@ test.describe("keys while the menu is open", () => {
       await expect(chips(select)).toHaveText(["Cherry"]);
     });
 
+    test("Shift+Tab without chips closes the menu and leaves the focus on the previous field", async ({ page }) => {
+      await openSelectPage(page);
+      const select = fruitSelect(page);
+      const input = textInput(select);
+
+      await select.getByRole("button", { name: "Remove Cherry" }).click();
+      await expect(chips(select)).toHaveCount(0);
+      await page.keyboard.press("Escape");
+      // the element Shift+Tab reaches from the input while the menu is closed
+      await input.focus();
+      await expect(input).toHaveAttribute("aria-expanded", "false");
+      await page.keyboard.press("Shift+Tab");
+      await expectLeft(select);
+      const previous = page.locator(":focus");
+      await previous.evaluate((el) => el.setAttribute("data-e2e-previous", ""));
+
+      await select.locator(".v-field").click();
+      await expect(menu(page).getByRole("option").first()).toBeVisible();
+      await page.keyboard.press("Shift+Tab");
+      await expectMenuGoneAtOnce(page);
+      await expect(page.locator("[data-e2e-previous]")).toBeFocused();
+      await page.waitForTimeout(300);
+      await expect(page.locator("[data-e2e-previous]")).toBeFocused();
+      await expectLeft(select);
+    });
+
     test("a click on a chip's close button while the menu is open removes the chip and keeps the focus in the input", async ({
       page,
     }) => {
@@ -1418,3 +1449,34 @@ test.describe("keys while the menu is open", () => {
     });
   });
 });
+
+// The field keeps its focus state when the focus moves between its clear button and its input: typing then filters
+// the choices in an opened menu.
+for (const [name, enterInput] of [
+  ["Shift+Tab", async (page: Page) => page.keyboard.press("Shift+Tab")],
+  ["a script", async (page: Page) => textInput(fruitSelect(page)).focus()],
+] as const) {
+  test(`back on the input from the clear button by ${name}, typing opens the menu filtered`, async ({ page }) => {
+    await openSelectPage(page);
+    const select = fruitSelect(page);
+    const input = textInput(select);
+    const clear = select.getByRole("button", { name: "Clear Choose your fruit" });
+
+    await input.focus();
+    await page.keyboard.press("Escape");
+    await expect(clear).not.toHaveAttribute("tabindex", "-1");
+    await page.keyboard.press("Tab");
+    await expect(clear).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expectLeft(select);
+    await page.keyboard.press("Shift+Tab");
+    await expect(clear).toBeFocused();
+    await enterInput(page);
+    await expect(input).toBeFocused();
+    await expect(select.locator(".v-field")).toHaveClass(/v-field--focused/);
+
+    await page.keyboard.type("el");
+    await expect(input).toHaveAttribute("aria-expanded", "true");
+    await expect(menu(page).getByRole("option")).toHaveText(["Elderflower"]);
+  });
+}
