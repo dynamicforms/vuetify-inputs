@@ -223,6 +223,37 @@ describe('DfDateTime', () => {
       useFakeDate(new Date(2026, 9, 15, 12, 0));
     });
 
+    it.each([
+      ['empty', null],
+      ['wholly selected', '2026-10-15T09:00:00'],
+    ])('selects text a value sets into the focused part while it is %s', async (_, value) => {
+      const control = new Field<string | null>({ value });
+      const wrapper = mount(DfDateTime, { props: { label: 'When', control }, attachTo: document.body });
+      const time = wrapper.findAll('input')[1].element as HTMLInputElement;
+
+      time.focus();
+      await flushPromises();
+      control.value = '2026-10-15T10:00:00';
+      await flushPromises();
+      expect(time.value).toBe('10:00');
+      expect([time.selectionStart, time.selectionEnd]).toEqual([0, 5]);
+      wrapper.unmount();
+    });
+
+    it('keeps the caret where the user put it when a value sets the focused part', async () => {
+      const control = new Field<string | null>({ value: '2026-10-15T09:00:00' });
+      const wrapper = mount(DfDateTime, { props: { label: 'When', control }, attachTo: document.body });
+      const time = wrapper.findAll('input')[1].element as HTMLInputElement;
+
+      time.focus();
+      time.setSelectionRange(2, 2);
+      control.value = '2026-10-15T10:00:00';
+      await flushPromises();
+      expect(time.value).toBe('10:00');
+      expect(time.selectionStart).toBe(time.selectionEnd);
+      wrapper.unmount();
+    });
+
     it('keeps the text as typed and the value as it is until the field loses focus', async () => {
       const control = new Field<string | null>({ value: '10:00:00' });
       const wrapper = mountDateTime({ control, inputType: 'time' });
