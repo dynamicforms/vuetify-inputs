@@ -483,15 +483,18 @@ describe('DfDateTime timeZone', () => {
         expect(control.value).toBe('2026-07-20');
       });
 
-      it('shows an empty field for a value that is not a date in date mode', async () => {
-        vi.spyOn(console, 'warn').mockImplementation(() => {});
-        const control = new Field<string | null>({ value: 'not a date' });
-        const wrapper = mountDateTime({ control, inputType: 'date', timeZone });
+      it.each(['not a date', '2026-02-30', '2026-13-01', '2026-02-30T10:00:00Z', '2026-07-15T25:00:00+02:00'])(
+        'shows an empty field for %s, which is not a date, in date mode',
+        async (value) => {
+          vi.spyOn(console, 'warn').mockImplementation(() => {});
+          const control = new Field<string | null>({ value });
+          const wrapper = mountDateTime({ control, inputType: 'date', timeZone });
 
-        await flushPromises();
-        expect(inputs(wrapper)).toEqual(['']);
-        expect(control.value).toBe('not a date');
-      });
+          await flushPromises();
+          expect(inputs(wrapper)).toEqual(['']);
+          expect(control.value).toBe(value);
+        },
+      );
     },
   );
 });

@@ -312,12 +312,24 @@ function wallTimeOf(time: string) {
   return match && `${match[1]}:${match[2]}:${match[3] ?? '00'}`;
 }
 
-// The naive value of a date part and a time part, null where they are not in ISO form. 'wall' takes them as written,
-// an IANA zone and the browser's zone move a time they skip forward by the gap.
+// whether a naive value names a day and a time that exist (not 2026-02-30, not 25:00)
+function isExistingNaive(naive: string) {
+  const fields = naive.split(/[-T:]/).map(Number);
+  const [year, month, day, hours, minutes, seconds] = fields;
+  const date = new Date(Date.UTC(year, month - 1, day, hours, minutes, seconds));
+  date.setUTCFullYear(year, month - 1, day);
+  const parsed = [date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate()];
+  return [...parsed, date.getUTCHours(), date.getUTCMinutes(), date.getUTCSeconds()].every((f, i) => f === fields[i]);
+}
+
+// The naive value of a date part and a time part, null where they are not in ISO form or name a day or a time that
+// does not exist. 'wall' takes them as written, an IANA zone and the browser's zone move a time they skip forward by
+// the gap.
 function naiveFromParts(vif: string[]) {
   if (zone.value == null) return formatNaive(new Date(`${vif[0]}T${vif[1]}`));
   const time = wallTimeOf(vif[1]);
-  const naive = /^\d{4}-\d{2}-\d{2}$/.test(vif[0]) && time ? `${vif[0]}T${time}` : null;
+  const written = /^\d{4}-\d{2}-\d{2}$/.test(vif[0]) && time ? `${vif[0]}T${time}` : null;
+  const naive = written && isExistingNaive(written) ? written : null;
   return naive && ianaZone.value ? fromWallClock(naive, ianaZone.value).naive : naive;
 }
 
