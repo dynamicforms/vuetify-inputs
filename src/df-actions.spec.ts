@@ -3,6 +3,8 @@ import { flushPromises, GlobalMountOptions, mount } from '@vue/test-utils';
 import { vi } from 'vitest';
 import { nextTick, Ref, ref } from 'vue';
 import { CachedIcon } from 'vue-cached-icon';
+import { createVuetify } from 'vuetify';
+import * as components from 'vuetify/components';
 import { VBtn } from 'vuetify/components';
 
 import DfActions from '@/df-actions.vue';
@@ -225,6 +227,46 @@ describe('DfActions', () => {
     expect(wrapper.findAll('.v-btn')).toHaveLength(2);
     expect(wrapper.findAll('.v-btn')[0].text()).toContain('Save');
     expect(wrapper.findAll('.v-btn')[1].text()).toContain('Cancel');
+  });
+
+  describe('breakpoints', () => {
+    const labelAt = (width: number, thresholds?: Record<string, number>) => {
+      vi.stubGlobal('innerWidth', width);
+      const vuetify = createVuetify({ components, display: thresholds ? { thresholds } : undefined });
+      const action = new Action({
+        value: {
+          name: 'save',
+          label: 'xs',
+          showLabel: true,
+          sm: { label: 'sm' },
+          md: { label: 'md' },
+          lg: { label: 'lg' },
+          xl: { label: 'xl' },
+        },
+      });
+      return mountActions([action], {}, { plugins: [vuetify] })
+        .find('.v-btn')
+        .text();
+    };
+
+    afterEach(() => vi.unstubAllGlobals());
+
+    it.each([
+      { width: 599, label: 'xs' },
+      { width: 600, label: 'sm' },
+      { width: 839, label: 'sm' },
+      { width: 840, label: 'md' },
+      { width: 1145, label: 'lg' },
+      { width: 1545, label: 'xl' },
+      { width: 2200, label: 'xl' },
+    ])('renders the options of $label at $width px with the default Vuetify thresholds', ({ width, label }) => {
+      expect(labelAt(width)).toBe(label);
+    });
+
+    it("follows the application's display thresholds", () => {
+      expect(labelAt(900, { md: 960, lg: 1280 })).toBe('sm');
+      expect(labelAt(1000, { md: 960, lg: 1280 })).toBe('md');
+    });
   });
 
   describe('defaultConfirm / defaultReject colour', () => {
