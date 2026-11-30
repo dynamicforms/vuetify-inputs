@@ -144,10 +144,10 @@ const render = () => {
 .df-messages-widget-markdown > :last-child,
 .df-label .df-messages-widget-markdown :first-child,
 .df-label .df-messages-widget-markdown :last-child {
-  margin-top: 0 !important;
-  padding-top: 0 !important;
-  margin-bottom: 0 !important;
-  padding-bottom: 0 !important;
-  line-height: 1.35em !important;
+  margin-top: 0;
+  padding-top: 0;
+  margin-bottom: 0;
+  padding-bottom: 0;
+  line-height: 1.35em;
 }
 </style>
