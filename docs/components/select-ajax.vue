@@ -25,6 +25,11 @@
           :label="new Label('Programming languages', 'mdi-abacus')"
         />
 
+        <div class="d-flex align-center">
+          <df-checkbox v-model="atOnce" label="Server answers at once" />
+          <v-btn @click="chooseTypeScript">Choose TypeScript</v-btn>
+        </div>
+
         <div class="mt-4">
           <strong>Selected value:</strong>
           {{ selectedLanguages }}
@@ -43,7 +48,13 @@ const multiple = ref(false);
 const allowNull = ref(true);
 const allowTags = ref(false);
 const minQuery = ref(false);
+const atOnce = ref(false);
 const selectedLanguages = ref(null);
+
+// a value set from outside the select
+function chooseTypeScript() {
+  selectedLanguages.value = multiple.value ? ['ts'] : 'ts';
+}
 
 // Reset selected value when toggling multiple
 watch(multiple, (newValue) => {
@@ -66,9 +77,10 @@ const programmingLanguages = [
 // the name on the first line, the typing discipline on the second
 const toChoice = ({ id, name, typing, icon }) => ({ id, icon, text: new HtmlString(`${name}<br>${typing}`) });
 
-// A server that answers after 3000 ms: by the ids of a value (none for an empty array), else by the typed text
+// A server that answers after 3000 ms, or at once: by the ids of a value (none for an empty array), else by the typed
+// text
 const fetchLanguages = async (query, ids) => {
-  await new Promise((resolve) => setTimeout(resolve, 3000));
+  if (!atOnce.value) await new Promise((resolve) => setTimeout(resolve, 3000));
 
   if (ids != null) {
     const wanted = Array.isArray(ids) ? ids : [ids];

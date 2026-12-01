@@ -11,7 +11,8 @@ Basic demo with a fixed options list:
 ## Advanced Features
 
 Choices loaded by `fetchChoices` with two-line text and icons, a debounced search, a "no data" text and an optional
-minimum query length:
+minimum query length. The demo's server answers after 3000 ms, or at once with "Server answers at once"; "Choose
+TypeScript" sets the value from outside the select:
 
 <select-ajax/>
 

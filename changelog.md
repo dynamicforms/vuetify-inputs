@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.17.2] - 2026-12-01
+## [0.17.3] - 2026-12-01
 
 ### Fixed
 
@@ -14,6 +14,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   disabled field.
 - `df-rtf-editor`: an image file pasted into the editor is not inserted when the field is made read-only, disabled or
   destroyed before the browser has read the file.
+
+## [0.17.2] - 2026-12-01
+
+### Fixed
+
+- `df-select` with `fetchChoices`: a picked option shows its text. A `fetchChoices` that answered the emptied search
+  text before the select wrote the pick (an already resolved promise, e.g. no choices for a short query) left the
+  picked choice out of the loaded choices, and the field showed its id.
+- `df-select` with `fetchChoices`, `multiple` and without `allowNull`: the kept last choice shows its text after its
+  option is clicked in the menu while `minQueryLength` is not reached; the field showed its id.
 
 ## [0.17.1] - 2026-12-01
 
