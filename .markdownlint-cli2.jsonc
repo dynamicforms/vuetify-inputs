@@ -10,5 +10,11 @@
     // VitePress builds heading anchors differently from markdownlint's GitHub slugs (`0.14.0` -> `0-14-0`)
     "MD051": false
   },
-  "ignores": ["**/node_modules/**", "**/dist/**", "docs/.vitepress/cache/**"]
+  "ignores": [
+    "**/node_modules/**",
+    "**/dist/**",
+    "docs/.vitepress/cache/**",
+    "**/test-results/**",
+    "**/playwright-report/**"
+  ]
 }
