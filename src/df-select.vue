@@ -344,6 +344,9 @@ const loading = computed(() => searching.value > 0 || resolvingValue.value > 0);
 // a query fetch waiting for fetchDebounce
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 const debouncePending = ref(false);
+// Set from the moment a query fetch's choices are taken until the next tick. Vuetify opens the menu of a focused field
+// when choices arrive for an empty menu; that opening loads nothing again.
+let justLoaded = false;
 
 function fetchesChoices(): boolean {
   return !choices.value && propsWithDefaults.fetchChoices !== undefined;
@@ -568,7 +571,16 @@ const menuOpen = ref(false);
 const keptClosed = ref(false);
 function onUpdateMenu(open: boolean) {
   if (open && keptClosed.value) return;
+  const opening = open && !menuOpen.value;
   menuOpen.value = open;
+  if (opening) loadOnOpen();
+}
+
+// An opening menu loads the choices for the search text again, unless they are being fetched, wait for fetchDebounce or
+// have just been loaded: the loaded choices may be the value's choices only, or out of date.
+function loadOnOpen() {
+  if (!fetchesChoices() || searching.value > 0 || debouncePending.value || justLoaded) return;
+  queryOptions(searchText.value, undefined, true);
 }
 
 // the option that holds the focus in the menu, moved there with the arrow keys
@@ -934,9 +946,15 @@ async function fetchQuery(queryValue: any, idValue: any, chosenOnly = false): Pr
     const ids = chosenOnly ? chosenIds() : [];
     const newChoices = chosenOnly ? fetched.filter((choice) => ids.includes(choice.id)) : fetched;
     // Taken after the fetch, from the value: choices resolveValueChoices() loaded while this call was in flight
-    // must survive the search results replacing the rest.
-    const selectedChoices = getSelectedChoices(loadedChoices.value, currentValue());
+    // must survive the search results replacing the rest. The fetched choices keep their order, so that a list loaded
+    // again while the menu is open does not move its options; the value's choices the fetch did not return lead.
+    const missing = uncoveredIds(newChoices, currentValue());
+    const selectedChoices = getSelectedChoices(loadedChoices.value, missing);
     setLoaded(unionBy([...selectedChoices, ...newChoices], 'id'));
+    justLoaded = true;
+    nextTick(() => {
+      justLoaded = false;
+    });
   } catch (error) {
     // a failed fetch leaves the choices as they are; a rejection out of here would be unhandled
     console.error(error);
@@ -970,10 +988,11 @@ function resolveValueChoices(mcVal: any): Promise<void> | null {
 }
 
 // Starting settings: with fetchChoices, the ids of the value are resolved into their choices. Anything else - an
-// empty value, a taggable select - goes through queryOptions() with the value as idValue. On the server nothing is
-// fetched: the server does not wait for a fetch, so its result would not reach the HTML.
+// empty value, a taggable select - goes through queryOptions() with the value as idValue, `null` for an empty value.
+// On the server nothing is fetched: the server does not wait for a fetch, so its result would not reach the HTML.
 if (propsWithDefaults.fetchChoices !== undefined && inBrowser) {
-  if (!resolveValueChoices(currentValue())) queryOptions(undefined, resultingValue.value, true);
+  const startValue = currentValue();
+  if (!resolveValueChoices(startValue)) queryOptions(undefined, isEmptyValue(startValue) ? null : startValue, true);
 }
 syncSelected(currentValue());
 emitModelValueDisplay();

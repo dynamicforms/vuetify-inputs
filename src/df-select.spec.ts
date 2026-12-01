@@ -1568,6 +1568,118 @@ describe('DfSelect', () => {
       });
     });
 
+    describe('opening the menu', () => {
+      const optionTexts = () => options().map((option) => option.textContent?.trim());
+
+      it('shows the unfiltered choices of an empty multiple value without typing', async () => {
+        const { fetchChoices, release } = deferredFetchChoices();
+        const wrapper = mountAttached({ control: new Field({ value: [] }), fetchChoices, multiple: true });
+        await release();
+
+        await openMenu(wrapper);
+        await release();
+        expect(optionTexts()).toEqual(['Choice 1', 'Choice 2', 'Choice 3']);
+        expect(fetchChoices).not.toHaveBeenCalledWith(undefined, []);
+        wrapper.unmount();
+      });
+
+      it.each([
+        ['single', 4, false],
+        ['multiple', [4], true],
+      ])('shows the unfiltered choices after the chosen one of a %s value', async (_, value, multiple) => {
+        const { fetchChoices, release } = deferredFetchChoices();
+        const wrapper = mountAttached({ control: new Field({ value }), fetchChoices, multiple });
+        await release();
+        expect(itemTitles(wrapper)).toEqual(['Choice 4']);
+
+        await openMenu(wrapper);
+        await release();
+        expect(optionTexts()).toEqual(['Choice 4', 'Choice 1', 'Choice 2', 'Choice 3']);
+        wrapper.unmount();
+      });
+
+      it('keeps the order of the options loaded again for a changed value', async () => {
+        const { fetchChoices, release } = deferredFetchChoices();
+        const control = new Field<number | null>({ value: 2 });
+        const wrapper = mountAttached({ control, fetchChoices });
+        await release();
+        await openMenu(wrapper);
+        await release();
+        expect(optionTexts()).toEqual(['Choice 1', 'Choice 2', 'Choice 3']);
+
+        wrapper.findComponent(VAutocomplete).vm.$emit('update:modelValue', 3);
+        wrapper.findComponent(VAutocomplete).vm.$emit('update:menu', false);
+        await flushPromises();
+        expect(control.value).toBe(3);
+        await openMenu(wrapper);
+        expect(optionTexts()).toEqual(['Choice 1', 'Choice 2', 'Choice 3']);
+        await release();
+        expect(optionTexts()).toEqual(['Choice 1', 'Choice 2', 'Choice 3']);
+        wrapper.unmount();
+      });
+
+      it('loads the choices again on every opening', async () => {
+        const available = ALL_CHOICES.slice(0, 2);
+        const { fetchChoices, release } = deferredFetchChoices(available);
+        const wrapper = mountAttached({ control: new Field({ value: null }), fetchChoices });
+        await release();
+        await openMenu(wrapper);
+        await release();
+        expect(optionTexts()).toEqual(['Choice 1', 'Choice 2']);
+
+        wrapper.findComponent(VAutocomplete).vm.$emit('update:menu', false);
+        await flushPromises();
+        available.push(ALL_CHOICES[2]);
+        await openMenu(wrapper);
+        await release();
+        expect(optionTexts()).toEqual(['Choice 1', 'Choice 2', 'Choice 3']);
+        wrapper.unmount();
+      });
+
+      it('loads nothing again when the arriving choices open the menu of a focused field', async () => {
+        const { fetchChoices, release } = deferredFetchChoices();
+        const wrapper = mountAttached({ control: new Field({ value: [] }), fetchChoices, multiple: true });
+        const input = wrapper.find(SEARCH_INPUT).element as HTMLInputElement;
+        input.focus();
+        await flushPromises();
+        expect(input.getAttribute('aria-expanded')).toBe('false');
+
+        await release();
+        expect(input.getAttribute('aria-expanded')).toBe('true');
+        expect(optionTexts()).toEqual(['Choice 1', 'Choice 2', 'Choice 3']);
+        expect(fetchChoices).toHaveBeenCalledOnce();
+        wrapper.unmount();
+      });
+
+      it('fetches nothing for an empty search text shorter than minQueryLength', async () => {
+        const fetchChoices = vi.fn(async () => ALL_CHOICES);
+        const control = new Field({ value: [] });
+        const wrapper = mountAttached({ control, fetchChoices, multiple: true, minQueryLength: 2 });
+        await flushPromises();
+
+        await openMenu(wrapper);
+        expect(fetchChoices).not.toHaveBeenCalled();
+        expect(noData()?.textContent).toBe('Type at least 2 characters');
+        wrapper.unmount();
+      });
+
+      it('waits for fetchDebounce with a search text typed as the menu opens', async () => {
+        const fetchChoices = vi.fn(async () => ALL_CHOICES);
+        const wrapper = mountAttached({ control: new Field({ value: null }), fetchChoices, fetchDebounce: 300 });
+        await flushPromises();
+        fetchChoices.mockClear();
+
+        useFakeTimeouts();
+        await search(wrapper, 'Ch');
+        await openMenu(wrapper);
+        expect(fetchChoices).not.toHaveBeenCalled();
+
+        await vi.advanceTimersByTimeAsync(300);
+        expect(fetchChoices).toHaveBeenCalledExactlyOnceWith('Ch', undefined);
+        wrapper.unmount();
+      });
+    });
+
     describe('minQueryLength', () => {
       it('skips the load for an empty query and shows minQueryText', async () => {
         const fetchChoices = vi.fn(async () => ALL_CHOICES);
@@ -1609,7 +1721,7 @@ describe('DfSelect', () => {
 
         await search(wrapper, 'Choice');
         await release();
-        expect(itemTitles(wrapper)).toEqual(['Choice 2', 'Choice 1', 'Choice 3']);
+        expect(itemTitles(wrapper)).toEqual(['Choice 1', 'Choice 2', 'Choice 3']);
 
         await search(wrapper, 'C');
         expect(itemTitles(wrapper)).toEqual(['Choice 2']);

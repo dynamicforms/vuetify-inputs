@@ -147,3 +147,26 @@ test('a query that matches no language shows "No languages found." after the fet
   await expect(menu(page).getByText(NO_DATA_TEXT)).toBeVisible(FETCH);
   await expect(languageOptions(page)).toHaveCount(0);
 });
+
+test('a multiple select with an empty value lists every language when the menu opens, without typing', async ({
+  page,
+}) => {
+  await openDemo(page);
+  await demo(page).getByRole('checkbox', { name: 'Multiple choice' }).check();
+  await expect(selectedValue(page)).toHaveText(/Selected value:\s*\[\]\s*$/);
+  const select = languageSelect(page);
+
+  await select.locator('.v-field').click();
+  await expect(languageOptions(page)).toHaveCount(10, FETCH);
+  await expect(menu(page).getByText(NO_DATA_TEXT)).toHaveCount(0);
+
+  await languageOptions(page).filter({ hasText: 'JavaScript' }).click();
+  await languageOptions(page).filter({ hasText: 'Python' }).click();
+  await expect(selectedValue(page)).toHaveText(/\[\s*"js",\s*"py"\s*\]/);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.v-overlay-container .v-autocomplete__content')).toHaveCount(0);
+
+  await select.locator('.v-field').click();
+  await expect(languageOptions(page)).toHaveCount(10, FETCH);
+  await expect(languageOptions(page).and(page.locator('[aria-selected="true"]'))).toHaveCount(2);
+});

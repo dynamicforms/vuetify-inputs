@@ -10,7 +10,9 @@
           <df-checkbox v-model="minQuery" label="Minimum query of two letters" />
         </div>
 
+        <!-- set up again for the other mode, with the emptied value -->
         <df-select
+          :key="multiple ? 'multiple' : 'single'"
           v-model="selectedLanguages"
           :fetch-choices="fetchLanguages"
           :multiple="multiple"
@@ -64,13 +66,14 @@ const programmingLanguages = [
 // the name on the first line, the typing discipline on the second
 const toChoice = ({ id, name, typing, icon }) => ({ id, icon, text: new HtmlString(`${name}<br>${typing}`) });
 
-// Simulate AJAX loading
-const fetchLanguages = async (query) => {
-  // console.log('Search query:', query);
-
-  // Simulate server delay
+// A server that answers after 3000 ms: by the ids of a value (none for an empty array), else by the typed text
+const fetchLanguages = async (query, ids) => {
   await new Promise((resolve) => setTimeout(resolve, 3000));
 
+  if (ids != null) {
+    const wanted = Array.isArray(ids) ? ids : [ids];
+    return programmingLanguages.filter((lang) => wanted.includes(lang.id)).map(toChoice);
+  }
   const search = (query ?? '').toLowerCase();
   return programmingLanguages.filter((lang) => lang.name.toLowerCase().includes(search)).map(toChoice);
 };

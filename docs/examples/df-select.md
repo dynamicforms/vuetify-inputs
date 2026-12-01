@@ -141,11 +141,17 @@ When using the `fetchChoices` prop instead of static `choices`, the component:
 1. Calls the function while the component is being set up, before it is mounted, in the browser only (see
    [Server-side rendering](/guide/ssr))
 2. Calls the function when the user types in the search field
-3. Uses the search text as the query parameter
-4. Uses the ids of the value that no loaded choice covers as the idValue parameter - an array when `multiple` is set,
+3. Calls the function for the search text whenever the menu opens, unless a call for the search text is in flight or
+   waits for `fetchDebounce`, or the menu opens because the choices of such a call arrived for a focused field: the
+   menu shows the current choices, also after the setup call loaded only the choices of the value
+4. Uses the search text as the query parameter
+5. Uses the ids of the value that no loaded choice covers as the idValue parameter - an array when `multiple` is set,
    a single id otherwise. This happens while the component is being set up and whenever the value changes from
-   outside the component, also when the field is read-only. With an empty value, the setup call passes the value
-   itself (`null`) as idValue and expects the unfiltered choices back.
+   outside the component, also when the field is read-only. With an empty value (`null`, or an empty array of a
+   multiple select), the setup call passes `null` as idValue and expects the unfiltered choices back.
+
+The menu lists the choices a search text call returns in their order; the choices of the value that the call did not
+return come before them.
 
 Until that call resolves, no chip shows the ids. Once it has resolved, an id the call returned no choice for is shown
 with a choice whose text is the id, as with static `choices`. The value is unchanged either way. A call that rejects is
