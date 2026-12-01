@@ -838,6 +838,49 @@ test.describe("keys while the menu is open", () => {
       await expect.poll(() => countryValue(page)).toBe("si");
     });
 
+    test("Enter pressed right after two arrow keys picks the option after the chosen one", async ({
+      page,
+    }) => {
+      await openSelectPage(page);
+      const select = countrySelect(page);
+      const input = textInput(select);
+
+      // the option after the chosen one
+      await select.locator(".v-field").click();
+      const chosen = Number(await option(page, "Slovenia").getAttribute("aria-posinset"));
+      const name = ((await menu(page).locator(`[aria-posinset="${chosen + 1}"]`).textContent()) ?? "").trim();
+      await page.keyboard.press("Escape");
+      await expect(menu(page)).toHaveCount(0);
+
+      // the keys come before the menu has finished opening
+      await input.focus();
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("Enter");
+      await expect(chips(select)).toHaveText([name]);
+      await expect(input).toBeFocused();
+      await expect(input).toHaveAttribute("aria-expanded", "false");
+    });
+
+    test("text typed while the menu opens on ArrowDown keeps the focus in the input", async ({
+      page,
+    }) => {
+      await openSelectPage(page);
+      const select = countrySelect(page);
+      const input = textInput(select);
+
+      await input.focus();
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.type("aus");
+      await expect(option(page, "Australia")).toBeVisible();
+      await page.waitForTimeout(500);
+      await expect(input).toBeFocused();
+      await expect(input).toHaveValue("aus");
+      await page.keyboard.type("t");
+      await expect(input).toHaveValue("aust");
+      await expect.poll(() => countryValue(page)).toBe("si");
+    });
+
     test("an arrow key pressed while the menu opens moves the focus on from the chosen option", async ({
       page,
     }) => {

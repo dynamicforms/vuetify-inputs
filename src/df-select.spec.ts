@@ -1,6 +1,6 @@
 import { Field, Group, ValueChangedAction } from '@dynamicforms/vue-forms';
 import { flushPromises, mount } from '@vue/test-utils';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { defineComponent, h, nextTick, ref, toRaw } from 'vue';
 import { createVuetify } from 'vuetify';
 import * as components from 'vuetify/components';
@@ -1172,6 +1172,277 @@ describe('DfSelect', () => {
         wrapper.unmount();
       });
     });
+  });
+
+  /**
+   * An arrow key that opens the menu has Vuetify focus an option once the menu has entered (the landing). The menu's
+   * transition runs here: it enters after two animation frames, which the tests run with runFrames().
+   */
+  describe('keys pressed while the menu opens on an arrow key', () => {
+    let frames: FrameRequestCallback[];
+    const scrollIntoView = Element.prototype.scrollIntoView;
+    beforeEach(() => {
+      frames = [];
+      vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback));
+      // jsdom has no layout; Vuetify's list scrolls a focused option into view
+      Element.prototype.scrollIntoView = () => {};
+    });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      Element.prototype.scrollIntoView = scrollIntoView;
+    });
+
+    // runs the pending animation frames, and the frames they request, until none is left: the menu enters
+    async function runFrames() {
+      while (frames.length) {
+        frames.splice(0).forEach((callback) => callback(0));
+        await flushPromises();
+      }
+    }
+
+    const mountOpening = (props: Record<string, any>) =>
+      mount(DfSelect, {
+        props: { label: 'Select', ...props },
+        attachTo: document.body,
+        global: { stubs: { transition: false } },
+      });
+    type Wrapper = ReturnType<typeof mountOpening>;
+    const input = (wrapper: Wrapper) => wrapper.find(SEARCH_INPUT).element as HTMLInputElement;
+    const expanded = (wrapper: Wrapper) => input(wrapper).getAttribute('aria-expanded');
+    const focusedText = () => document.activeElement?.textContent?.trim();
+
+    // the key events of the user, dispatched by press()
+    const pressed = new WeakSet<Event>();
+    // presses `key` on `target`; returns the event
+    async function press(target: Element, key: string, init: KeyboardEventInit = {}) {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
+      pressed.add(event);
+      target.dispatchEvent(event);
+      await flushPromises();
+      return event;
+    }
+
+    // the keys the select sends itself from now on: key and the text of the element it is sent to ('' for the input)
+    function recordSentKeys(): { key: string; on: string | undefined }[] {
+      const sent: { key: string; on: string | undefined }[] = [];
+      const listener = (event: KeyboardEvent) => {
+        if (!pressed.has(event)) sent.push({ key: event.key, on: (event.target as Element).textContent?.trim() });
+      };
+      document.addEventListener('keydown', listener, true);
+      onTestFinished(() => document.removeEventListener('keydown', listener, true));
+      return sent;
+    }
+
+    async function openWithArrow(wrapper: Wrapper) {
+      input(wrapper).focus();
+      await press(input(wrapper), 'ArrowDown');
+      expect(expanded(wrapper)).toBe('true');
+    }
+
+    it('holds a further arrow key until the menu has entered and sends it on from the option it lands on', async () => {
+      const control = new Field<number | null>({ value: 2 });
+      const wrapper = mountOpening({ control, choices: ALL_CHOICES });
+      await flushPromises();
+
+      await openWithArrow(wrapper);
+      const sent = recordSentKeys();
+      const held = await press(input(wrapper), 'ArrowDown');
+      expect(held.defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(input(wrapper));
+      expect(sent).toEqual([]);
+
+      await runFrames();
+      expect(sent).toEqual([{ key: 'ArrowDown', on: 'Choice 2' }]);
+      expect(control.value).toBe(2);
+    });
+
+    it('sends held arrow keys to the input when the menu has no option to land on', async () => {
+      const control = new Field<number | null>({ value: null });
+      const wrapper = mountOpening({ control, choices: [] });
+      await flushPromises();
+
+      await openWithArrow(wrapper);
+      const sent = recordSentKeys();
+      await press(input(wrapper), 'ArrowUp');
+      await press(input(wrapper), 'ArrowUp');
+      await runFrames();
+
+      expect(sent).toEqual([
+        { key: 'ArrowUp', on: '' },
+        { key: 'ArrowUp', on: '' },
+      ]);
+    });
+
+    it('Enter after held arrow keys picks the option they reach and closes the menu', async () => {
+      const control = new Field<number | null>({ value: 2 });
+      const wrapper = mountOpening({ control, choices: ALL_CHOICES });
+      await flushPromises();
+
+      await openWithArrow(wrapper);
+      await press(input(wrapper), 'ArrowDown');
+      const enter = await press(input(wrapper), 'Enter');
+      await runFrames();
+
+      expect(enter.defaultPrevented).toBe(true);
+      expect(control.value).toBe(3);
+      expect(expanded(wrapper)).toBe('false');
+      expect(document.activeElement).toBe(input(wrapper));
+    });
+
+    it('Tab after held arrow keys adds the option they reach and leaves the focus to the browser', async () => {
+      const control = new Field<number[]>({ value: [1] });
+      const wrapper = mountOpening({ control, choices: ALL_CHOICES, multiple: true });
+      await flushPromises();
+
+      await openWithArrow(wrapper);
+      await press(input(wrapper), 'ArrowDown');
+      const tab = await press(input(wrapper), 'Tab');
+      await runFrames();
+
+      expect(tab.defaultPrevented).toBe(false);
+      expect(control.value).toEqual([1, 2]);
+      expect(expanded(wrapper)).toBe('false');
+      expect(document.activeElement).toBe(input(wrapper));
+    });
+
+    it('Enter in a multiple select keeps the focus on the option it toggled once the menu has entered', async () => {
+      const control = new Field<number[]>({ value: [1] });
+      const wrapper = mountOpening({ control, choices: ALL_CHOICES, multiple: true });
+      await flushPromises();
+
+      await openWithArrow(wrapper);
+      await press(input(wrapper), 'ArrowDown');
+      await press(input(wrapper), 'Enter');
+      await runFrames();
+
+      expect(control.value).toEqual([1, 2]);
+      expect(expanded(wrapper)).toBe('true');
+      expect(focusedText()).toBe('Choice 2');
+    });
+
+    it('text typed before the menu has entered keeps the focus in the input', async () => {
+      const control = new Field<number | null>({ value: 2 });
+      const wrapper = mountOpening({ control, choices: ALL_CHOICES });
+      await flushPromises();
+
+      await openWithArrow(wrapper);
+      await press(input(wrapper), 'C');
+      input(wrapper).value = 'C';
+      await wrapper.find(SEARCH_INPUT).trigger('input');
+      await flushPromises();
+      await runFrames();
+
+      expect(document.activeElement).toBe(input(wrapper));
+      expect(expanded(wrapper)).toBe('true');
+      expect(input(wrapper).value).toBe('C');
+    });
+
+    it('without a key before the menu has entered, the focus lands on the chosen option', async () => {
+      const control = new Field<number | null>({ value: 3 });
+      const wrapper = mountOpening({ control, choices: ALL_CHOICES });
+      await flushPromises();
+
+      await openWithArrow(wrapper);
+      await press(input(wrapper), 'Shift');
+      await runFrames();
+
+      expect(focusedText()).toBe('Choice 3');
+    });
+
+    it('Escape drops the held arrow keys', async () => {
+      const control = new Field<number | null>({ value: 2 });
+      const wrapper = mountOpening({ control, choices: ALL_CHOICES });
+      await flushPromises();
+
+      await openWithArrow(wrapper);
+      const sent = recordSentKeys();
+      await press(input(wrapper), 'ArrowDown');
+      await press(input(wrapper), 'Escape');
+      await runFrames();
+
+      expect(expanded(wrapper)).toBe('false');
+      expect(sent).toEqual([]);
+      expect(document.activeElement).toBe(input(wrapper));
+    });
+
+    it('unmounting drops the held arrow keys', async () => {
+      const control = new Field<number | null>({ value: 2 });
+      const wrapper = mountOpening({ control, choices: ALL_CHOICES });
+      await flushPromises();
+
+      await openWithArrow(wrapper);
+      const sent = recordSentKeys();
+      await press(input(wrapper), 'ArrowDown');
+      wrapper.unmount();
+      await runFrames();
+
+      expect(sent).toEqual([]);
+    });
+
+    it('an arrow key on a menu opened by a click is not held', async () => {
+      const control = new Field<number | null>({ value: 2 });
+      const wrapper = mountOpening({ control, choices: ALL_CHOICES });
+      await flushPromises();
+
+      input(wrapper).focus();
+      await wrapper.find('.v-field').trigger('mousedown');
+      await flushPromises();
+      expect(expanded(wrapper)).toBe('true');
+      const arrow = await press(input(wrapper), 'ArrowDown');
+      const sent = recordSentKeys();
+      await runFrames();
+
+      expect(arrow.defaultPrevented).toBe(true);
+      expect(focusedText()).toBe('Choice 3');
+      expect(sent).toEqual([]);
+    });
+
+    describe.each(['at once', 'next macrotask', 'delayed', 'rejected'] as const)(
+      'with fetchChoices answered %s',
+      (timing) => {
+        const DELAYED_MS = 400;
+        beforeEach(() => {
+          vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        });
+        afterEach(() => {
+          vi.useRealTimers();
+        });
+
+        function fetchChoices() {
+          return vi.fn((query?: any, idValue?: any): Promise<SelectChoice[]> => {
+            if (timing === 'rejected') return Promise.reject(new Error('server unavailable'));
+            const ids = idValue == null ? null : Array.isArray(idValue) ? idValue : [idValue];
+            const result = ALL_CHOICES.filter((choice) => (ids ? ids.includes(choice.id) : true));
+            if (timing === 'at once') return Promise.resolve(result);
+            return new Promise((resolve) => {
+              setTimeout(() => resolve(result), timing === 'delayed' ? DELAYED_MS : 0);
+            });
+          });
+        }
+
+        it('a held arrow key is sent once, from where the focus lands', async () => {
+          const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+          onTestFinished(() => consoleError.mockRestore());
+          const control = new Field<number | null>({ value: null });
+          const wrapper = mountOpening({ control, fetchChoices: fetchChoices() });
+          await flushPromises();
+          await vi.advanceTimersByTimeAsync(DELAYED_MS);
+
+          await openWithArrow(wrapper);
+          const sent = recordSentKeys();
+          await press(input(wrapper), 'ArrowDown');
+          expect(sent).toEqual([]);
+          await runFrames();
+          await vi.advanceTimersByTimeAsync(DELAYED_MS);
+          await flushPromises();
+
+          // the focus lands on the first choice, or stays in the input without choices
+          const landedOn = timing === 'rejected' ? '' : 'Choice 1';
+          expect(sent).toEqual([{ key: 'ArrowDown', on: landedOn }]);
+          expect(control.value).toBeNull();
+        });
+      },
+    );
   });
 
   describe('with a disabled control', () => {

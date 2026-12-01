@@ -485,54 +485,92 @@ function onKeydownCapture(event: KeyboardEvent) {
     if (COMPOSITION_KEYS.includes(event.key)) event.stopPropagation();
     return;
   }
-  if (onArrowKey(event) || onMenuKey(event, false)) return;
+  if (onKeyBeforeLanding(event, false) || onMenuKey(event, false)) return;
   onClosedMenuKey(event);
 }
 
-// An arrow key that opens the menu has Vuetify focus an option once the menu has entered. Arrow keys on the input until
-// then are held and move the focus on from the option it lands on: otherwise the landing takes the focus from the
-// option they moved it to. Held keys go to the input when the focus has not landed in time.
-const LANDING_TIMEOUT = 1000;
+// An arrow key that opens the menu has Vuetify focus an option once the menu has entered (the landing). Arrow keys on
+// the input until then are held and move the focus on from the option it lands on. Tab or Enter until then first sends
+// the held arrow keys and acts on the option they reach; another key drops them. After any other key the focus returns
+// from the landing to the element the user's keys left it on, e.g. the input while the user types.
 let openingArrow = false;
 let landingPending = false;
-let landingTimer: ReturnType<typeof setTimeout> | null = null;
 let heldArrows: string[] = [];
+// set by a key other than a held arrow key while the landing is pending
+let keysAfterOpening = false;
+let userFocus: Element | null = null;
 
-// Returns whether the key was taken.
-function onArrowKey(event: KeyboardEvent): boolean {
-  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return false;
-  if (event.altKey || event.ctrlKey || event.metaKey || event.target !== searchInput()) return false;
-  if (!selectState()?.menu) {
-    openingArrow = true;
-    setTimeout(() => {
-      openingArrow = false;
-    });
-    return false;
-  }
-  if (!landingPending) return false;
-  event.preventDefault();
-  event.stopPropagation();
-  heldArrows.push(event.key);
-  return true;
-}
+const MODIFIER_KEYS = ['Shift', 'Control', 'Alt', 'Meta', 'AltGraph', 'CapsLock'];
 
 function awaitLanding(pending: boolean) {
   landingPending = pending;
   heldArrows = [];
-  if (landingTimer !== null) clearTimeout(landingTimer);
-  landingTimer = pending ? setTimeout(releaseArrows, LANDING_TIMEOUT) : null;
+  keysAfterOpening = false;
+  userFocus = null;
+}
+
+function dispatchKey(target: Element | null, key: string, init: KeyboardEventInit = {}): KeyboardEvent {
+  const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
+  target?.dispatchEvent(event);
+  return event;
 }
 
 // the held arrow keys, on the element that holds the focus
 function releaseArrows() {
   const keys = heldArrows;
-  awaitLanding(false);
-  if (!keys.length) return;
+  heldArrows = [];
+  keys.forEach((key) => dispatchKey(document.activeElement, key));
+}
+
+// Records where the user's key has left the focus, once the key's handlers have run.
+function trackUserFocus() {
   queueMicrotask(() => {
-    keys.forEach((key) => {
-      document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
-    });
+    if (landingPending) userFocus = document.activeElement;
   });
+}
+
+// A key while the landing is pending, on the input or in the menu. Returns whether the key was taken.
+function onKeyBeforeLanding(event: KeyboardEvent, fromMenu: boolean): boolean {
+  if (!landingPending || MODIFIER_KEYS.includes(event.key)) return false;
+  const onInput = !fromMenu && event.target === searchInput();
+  const arrow = event.key === 'ArrowDown' || event.key === 'ArrowUp';
+  if (onInput && arrow && !keysAfterOpening && !event.altKey && !event.ctrlKey && !event.metaKey) {
+    event.preventDefault();
+    event.stopPropagation();
+    heldArrows.push(event.key);
+    return true;
+  }
+  trackUserFocus();
+  if (keysAfterOpening) return false;
+  keysAfterOpening = true;
+  if (!heldArrows.length) return false;
+  if (!onInput || !(event.key === 'Tab' || event.key === 'Enter')) {
+    heldArrows = [];
+    return false;
+  }
+  releaseArrows();
+  const focused = document.activeElement;
+  if (!focused || !menuContent?.contains(focused)) return false;
+  // the key acts on the option the held arrow keys have reached; the browser moves the focus on from the input on Tab
+  event.stopPropagation();
+  const forwarded = dispatchKey(focused, event.key, { shiftKey: event.shiftKey });
+  if (forwarded.defaultPrevented) event.preventDefault();
+  return true;
+}
+
+// once the menu has entered, after Vuetify's landing
+function onMenuAfterEnter() {
+  if (!landingPending) return;
+  const held = heldArrows;
+  const keys = keysAfterOpening;
+  const focus = userFocus;
+  awaitLanding(false);
+  if (keys) {
+    if (focus instanceof HTMLElement && focus.isConnected && focus !== document.activeElement) focus.focus();
+    return;
+  }
+  heldArrows = held;
+  releaseArrows();
 }
 
 // a value set from outside the component: its choices are resolved and the select shows it
@@ -634,7 +672,6 @@ function loadOnOpen() {
 // the option that holds the focus in the menu, moved there with the arrow keys
 const focusedOption = ref<any>(null);
 function onMenuFocusin(event: FocusEvent) {
-  if (landingPending) releaseArrows();
   const option = event.target instanceof Element ? event.target.closest('.v-list-item') : null;
   focusedOption.value = option ? (optionItems.get(option) ?? null) : null;
 }
@@ -791,6 +828,13 @@ function onClosedMenuKey(event: KeyboardEvent) {
   const state = selectState();
   if (!state || state.menu || event.target !== searchInput()) return;
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Enter') keptClosed.value = false;
+  if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && !event.altKey && !event.ctrlKey && !event.metaKey) {
+    // the menu opens on this key, and Vuetify lands the focus in it once it has entered
+    openingArrow = true;
+    setTimeout(() => {
+      openingArrow = false;
+    });
+  }
 }
 
 // Focuses the option of `value` in `menu` once the menu shows the options for the emptied search text, if rendered.
@@ -806,7 +850,7 @@ const menuProps = {
   maxHeight: '400',
   contentClass: 'df-component',
   contentProps: {
-    onKeydownCapture: (event: KeyboardEvent) => onMenuKey(event, true),
+    onKeydownCapture: (event: KeyboardEvent) => onKeyBeforeLanding(event, true) || onMenuKey(event, true),
     onFocusin: onMenuFocusin,
     onFocusout: onMenuFocusout,
     onVnodeMounted: (vnode: VNode) => {
@@ -817,6 +861,7 @@ const menuProps = {
     },
   },
   transition: { component: DfSelectMenuTransition },
+  onAfterEnter: onMenuAfterEnter,
 };
 
 watch(

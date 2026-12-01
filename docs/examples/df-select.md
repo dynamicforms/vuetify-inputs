@@ -72,9 +72,10 @@ outside a composition, such as one from a virtual keyboard, acts as it does with
 With the menu closed, Tab and Shift+Tab move the focus to the next or previous element (the clear button, a chip's close
 button, the next field); focusing the input does not open the menu. ArrowDown and ArrowUp open it and focus the chosen
 option, else the first (ArrowUp: the last) one, once the menu has opened; arrow keys pressed before then move the focus
-on from that option. The same keys apply with `allowTags` and with `fetchChoices`. With `allowTags`, the menu is closed
-while no option matches the typed text; Enter, Tab or leaving the field takes the text as a new value (a multiple
-select adds it).
+on from that option, and Tab or Enter pressed before then act on the option those arrow keys reach. After another key
+pressed before then, such as typed text, the focus stays where that key left it. The same keys apply with `allowTags`
+and with `fetchChoices`. With `allowTags`, the menu is closed while no option matches the typed text; Enter, Tab or
+leaving the field takes the text as a new value (a multiple select adds it).
 
 ## Props
 

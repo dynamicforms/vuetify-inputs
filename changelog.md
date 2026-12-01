@@ -10,8 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `df-select`: an arrow key pressed while the menu opens on an arrow key moves the focus on from the option the menu
-  focuses once it has opened (the chosen option, else the first one). The focus moved from the option the key had
-  reached back to that option, and Tab then picked it instead of the option the user saw highlighted.
+  focuses once it has opened (the chosen option, else the first or last one). The focus moved from the option the key
+  had reached back to that option, and Tab then picked it instead of the option the user saw highlighted.
+- `df-select`: text typed while the menu opens on an arrow key keeps the focus in the input. Once the menu had opened,
+  the focus moved to an option.
 
 ## [0.17.3] - 2026-12-01
 
