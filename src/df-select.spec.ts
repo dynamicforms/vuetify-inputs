@@ -1447,7 +1447,7 @@ describe('DfSelect', () => {
       const wrapper = mountOpening({ control, choices: ALL_CHOICES });
       await flushPromises();
 
-      // the option takes the focus while the menu is hidden: the arrow key acts at once
+      // jsdom's focus: an option of the hidden menu takes the focus, and the arrow key moves it at once
       HTMLElement.prototype.focus = focus;
       input(wrapper).focus();
       await wrapper.find('.v-field').trigger('mousedown');
