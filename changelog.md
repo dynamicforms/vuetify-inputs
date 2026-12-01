@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.17.2] - 2026-12-01
+
+### Fixed
+
+- `df-select` with `fetchChoices`: opening the menu calls `fetchChoices` for the search text, so the menu lists the
+  choices without typing. A select whose setup call loaded only the choices of its value listed just those, and a
+  reopened menu kept the choices of the last call.
+- `df-select` with `fetchChoices` and `multiple`: the setup call for an empty value passes `null` as idValue, as
+  documented; it passed the empty array, for which a lookup by ids (such as fastapi-viewsets' `lookupChoices`) returns
+  no choices, and the menu showed `noDataText`.
+- `df-select` with `fetchChoices`: the menu lists the choices a call returns in their order, the value's choices the
+  call did not return first; a list loaded again while the menu is open no longer moves the option the user is about
+  to pick.
+
 ## [0.17.1] - 2026-11-30
 
 ### Fixed
