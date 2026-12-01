@@ -71,13 +71,14 @@ outside a composition, such as one from a virtual keyboard, acts as it does with
 
 With the menu closed, Tab and Shift+Tab move the focus to the next or previous element (the clear button, a chip's close
 button, the next field); focusing the input does not open the menu. ArrowDown and ArrowUp open it and focus the chosen
-option, else the first (ArrowUp: the last) one, once the menu has opened; arrow keys pressed before then move the focus
-on from that option, and Tab or Enter pressed before then act on the option those arrow keys reach (without them, on the
-option the menu focuses), also while the menu is not shown yet. After another key pressed before then, such as typed
-text, the focus stays where that key left it. On a menu opened by a click or by typed text, ArrowDown and ArrowUp focus
-the option after or before the chosen one while no text is typed, else the first or last one; pressed before the menu
-shows, they take effect once it has, and Tab or Enter pressed after them act on the option they reach. The same keys
-apply with `allowTags` and with `fetchChoices`. With `allowTags`, the menu is closed while no option matches the typed
+option, else the first (ArrowUp: the last) one, once the menu has opened; arrow keys, Home and End pressed before then
+move the focus on from that option, ArrowLeft, ArrowRight and Delete have no effect, as on an option, and Tab or Enter
+pressed before then act on the option those keys reach (without them, on the option the menu focuses), also while the
+menu is not shown yet. After another key pressed before then, such as typed text, the focus stays where that key left
+it. On a menu opened by a click or by typed text, ArrowDown and ArrowUp focus the option after or before the chosen one
+while no text is typed, else the first or last one; pressed before the menu shows, they and the keys after them take
+effect as they do once it has, and Tab or Enter pressed after them act on the option they reach. The same keys apply
+with `allowTags` and with `fetchChoices`. With `allowTags`, the menu is closed while no option matches the typed
 text; Enter, Tab or leaving the field takes the text as a new value (a multiple select adds it).
 
 ## Props

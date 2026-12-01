@@ -1740,6 +1740,24 @@ test.describe("keys while the menu is open", () => {
           await page.keyboard.press("ArrowUp");
           await expect(option(page, "Durian")).toBeFocused();
         });
+
+        test("click-opened multiple select: End after ArrowDown focuses the last option, ArrowLeft and Delete keep it", async ({
+          page,
+        }) => {
+          await openSelectPage(page);
+          const select = fruitSelect(page);
+
+          const opening = await clickOpen(page, select, phase);
+          await page.keyboard.press("ArrowDown");
+          await page.keyboard.press("End");
+          await page.keyboard.press("ArrowLeft");
+          await page.keyboard.press("Delete");
+          await opening.entered();
+          await expect(option(page, "Elderflower")).toBeFocused();
+          await expect(chips(select)).toHaveText(["Cherry"]);
+          await page.keyboard.press("Enter");
+          await expect(chips(select)).toHaveText(["Cherry", "Elderflower"]);
+        });
       });
     }
 

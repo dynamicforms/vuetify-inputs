@@ -23,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   option it reaches once the menu has entered (the option after or before the chosen one while no text is typed, else
   the first or last one), and Tab or Enter pressed after it acts on that option. The arrow key was lost: the menu's
   options take no focus in the animation frames before it shows.
+- `df-select`: Home and End pressed while arrow keys wait for the menu to enter (on a menu opened by an arrow key, or
+  after an arrow key on a menu not shown yet) focus the first and the last option once it has; ArrowLeft, ArrowRight and
+  Delete have no effect, as on an option. These keys went to the input, and the arrow keys pressed before them were
+  lost.
 
 ## [0.17.3] - 2026-12-01
 

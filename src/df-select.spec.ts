@@ -1543,6 +1543,73 @@ describe('DfSelect', () => {
       expect(expanded(wrapper)).toBe('true');
     });
 
+    it('holds End after an arrow key held on a click-opened menu and sends it from the option it reaches', async () => {
+      const control = new Field<number | null>({ value: 2 });
+      const wrapper = mountOpening({ control, choices: ALL_CHOICES });
+      await flushPromises();
+
+      await openWithClick(wrapper);
+      const sent = recordSentKeys();
+      await press(input(wrapper), 'ArrowDown');
+      const end = await press(input(wrapper), 'End');
+      expect(end.defaultPrevented).toBe(true);
+      expect(sent).toEqual([]);
+
+      await runFrames();
+      expect(sent).toEqual([
+        { key: 'ArrowDown', on: '' },
+        { key: 'End', on: 'Choice 3' },
+      ]);
+    });
+
+    it.each(['ArrowLeft', 'ArrowRight', 'Delete'])(
+      'drops %s after an arrow key held on a click-opened menu and keeps the arrow key held',
+      async (key) => {
+        const control = new Field<number[]>({ value: [1, 2] });
+        const wrapper = mountOpening({ control, choices: ALL_CHOICES, multiple: true });
+        await flushPromises();
+
+        await openWithClick(wrapper);
+        const sent = recordSentKeys();
+        await press(input(wrapper), 'ArrowDown');
+        const dropped = await press(input(wrapper), key);
+        expect(dropped.defaultPrevented).toBe(true);
+        await runFrames();
+
+        expect(sent).toEqual([{ key: 'ArrowDown', on: '' }]);
+        expect(control.value).toEqual([1, 2]);
+      },
+    );
+
+    it('Tab after Home held on a click-opened menu adds the first option', async () => {
+      const control = new Field<number[]>({ value: [3] });
+      const wrapper = mountOpening({ control, choices: ALL_CHOICES, multiple: true });
+      await flushPromises();
+
+      await openWithClick(wrapper);
+      await press(input(wrapper), 'ArrowDown');
+      await press(input(wrapper), 'Home');
+      await press(input(wrapper), 'Tab');
+      await runFrames();
+
+      expect(control.value).toEqual([3, 1]);
+      expect(expanded(wrapper)).toBe('false');
+    });
+
+    it('holds Home pressed before the landing and sends it from the option the menu lands on', async () => {
+      const control = new Field<number | null>({ value: 3 });
+      const wrapper = mountOpening({ control, choices: ALL_CHOICES });
+      await flushPromises();
+
+      await openWithArrow(wrapper);
+      const sent = recordSentKeys();
+      const home = await press(input(wrapper), 'Home');
+      expect(home.defaultPrevented).toBe(true);
+      await runFrames();
+
+      expect(sent).toEqual([{ key: 'Home', on: 'Choice 3' }]);
+    });
+
     describe.each(['at once', 'next macrotask', 'delayed', 'rejected'] as const)(
       'with fetchChoices answered %s',
       (timing) => {
