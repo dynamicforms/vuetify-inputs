@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `df-image`: the paste button uploads no image into a field disabled or made read-only while the browser reads the
   clipboard (the read waits for the browser's paste prompt); the image the clipboard returned replaced the value of the
   disabled field.
+- `df-rtf-editor`: an image file pasted into the editor is not inserted when the field is made read-only, disabled or
+  destroyed before the browser has read the file.
 
 ## [0.17.1] - 2026-12-01
 

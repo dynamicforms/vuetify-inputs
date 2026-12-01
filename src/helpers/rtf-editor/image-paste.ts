@@ -53,6 +53,8 @@ export function createImagePasteHandler(getEditor: () => Editor | undefined) {
     event.preventDefault();
 
     Promise.all(files.map(fileToDataUrl)).then((urls) => {
+      // the files are read on a later task: an editor made read-only or destroyed meanwhile takes no image
+      if (view.isDestroyed || !view.editable) return;
       if (countImageNodes(slice.content) > 0) {
         const content = replaceImageSources(slice.content, urls, { index: 0 });
         const newSlice = new Slice(content, slice.openStart, slice.openEnd);
