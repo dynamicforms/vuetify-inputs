@@ -4,6 +4,8 @@ import { createVuetify } from 'vuetify';
 import * as components from 'vuetify/components';
 import * as directives from 'vuetify/directives';
 
+import { checkVueWarnings, recordVueWarnings } from '@/test-utils/vue-warnings';
+
 vi.mock('vue-cached-icon', () => ({
   CachedIcon: {
     template: '<div class="cached-icon-wrapper"><svg title="{{ name }}" /></div>',
@@ -21,8 +23,14 @@ globalThis.ResizeObserver = class {
 // jsdom does not define visualViewport, and Vuetify's overlay positioning references it bare (a ReferenceError)
 globalThis.visualViewport = null;
 
-// every mount gets this Vuetify instance; a test that needs another one replaces config.global.plugins for its mount
+// every mount gets this Vuetify instance; a test that needs another one mounts through withPlugins
+// (test-utils/plugins): plugins in a mount's global options are added to this one and register every component twice
 config.global.plugins = [createVuetify({ components, directives })];
+
+// a Vue warning fails the test that emits it, unless the test allows it with expectVueWarning; registered before the
+// other afterEach hooks, so it runs after them (hooks run in reverse order) and sees the warnings of unmounting
+recordVueWarnings();
+afterEach(checkVueWarnings);
 
 // unmounts every mounted wrapper after its test
 enableAutoUnmount(afterEach);

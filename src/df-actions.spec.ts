@@ -6,10 +6,12 @@ import { CachedIcon } from 'vue-cached-icon';
 import { createVuetify } from 'vuetify';
 import * as components from 'vuetify/components';
 import { VBtn } from 'vuetify/components';
+import * as directives from 'vuetify/directives';
 
 import DfActions from '@/df-actions.vue';
 import { DfActionsProps } from '@/dynamicforms-component-props';
 import { Action, HtmlString } from '@/helpers';
+import { withPlugins } from '@/test-utils/plugins';
 import {
   answersOnLaterTask,
   collectUnhandledRejections,
@@ -241,7 +243,7 @@ describe('DfActions', () => {
   describe('breakpoints', () => {
     const labelAt = (width: number, thresholds?: Record<string, number>) => {
       vi.stubGlobal('innerWidth', width);
-      const vuetify = createVuetify({ components, display: thresholds ? { thresholds } : undefined });
+      const vuetify = createVuetify({ components, directives, display: thresholds ? { thresholds } : undefined });
       const action = new Action({
         value: {
           name: 'save',
@@ -253,7 +255,7 @@ describe('DfActions', () => {
           xl: { label: 'xl' },
         },
       });
-      return mountActions([action], {}, { plugins: [vuetify] })
+      return withPlugins([vuetify], () => mountActions([action]))
         .find('.v-btn')
         .text();
     };
