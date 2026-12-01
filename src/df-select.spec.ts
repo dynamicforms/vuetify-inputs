@@ -1808,6 +1808,106 @@ describe('DfSelect', () => {
       });
     });
 
+    describe('a selection that clears the search text', () => {
+      // answers an empty or short query at once with no choices, the way an application limits its searches
+      const shortQueryFetch = () =>
+        vi.fn(async (query?: any, idValue?: any) => {
+          if (idValue != null) {
+            const ids = Array.isArray(idValue) ? idValue : [idValue];
+            return ALL_CHOICES.filter((choice) => ids.includes(choice.id));
+          }
+          if (!query || query.length < 3) return [];
+          return ALL_CHOICES.filter((choice) => choice.text.includes(query));
+        });
+      const select = async (wrapper: ReturnType<typeof mountSelect>, value: any) => {
+        wrapper.findComponent(VAutocomplete).vm.$emit('update:modelValue', value);
+        await flushPromises();
+      };
+
+      it('shows the chosen choice of a single select', async () => {
+        const onDisplay = vi.fn();
+        const control = new Field<number | null>({ value: null });
+        const wrapper = mountSelect({
+          control,
+          fetchChoices: shortQueryFetch(),
+          'onUpdate:modelValueDisplay': onDisplay,
+        });
+        await flushPromises();
+        await search(wrapper, 'Choice');
+        await flushPromises();
+
+        await select(wrapper, 2);
+
+        expect(control.value).toBe(2);
+        expect(chipTexts(wrapper)).toEqual(['Choice 2']);
+        expect(onDisplay).toHaveBeenLastCalledWith([{ id: 2, text: 'Choice 2' }]);
+      });
+
+      it('shows the choice that replaces the value of a single select', async () => {
+        const control = new Field<number | null>({ value: 1 });
+        const wrapper = mountSelect({ control, fetchChoices: shortQueryFetch() });
+        await flushPromises();
+        await search(wrapper, 'Choice');
+        await flushPromises();
+
+        await select(wrapper, 3);
+
+        expect(control.value).toBe(3);
+        expect(chipTexts(wrapper)).toEqual(['Choice 3']);
+      });
+
+      it('shows every chosen choice of a multiple select', async () => {
+        const control = new Field<number[] | null>({ value: [1] });
+        const wrapper = mountSelect({ control, multiple: true, fetchChoices: shortQueryFetch() });
+        await flushPromises();
+        await search(wrapper, 'Choice');
+        await flushPromises();
+
+        await select(wrapper, [1, 3]);
+
+        expect(control.value).toEqual([1, 3]);
+        expect(chipTexts(wrapper)).toEqual(['Choice 1', 'Choice 3']);
+      });
+
+      it.each([0, 3])(
+        'shows the last choice of a multiple select without allowNull that is kept, with minQueryLength %i',
+        async (minQueryLength) => {
+          const control = new Field<number[] | null>({ value: [1] });
+          const wrapper = mountSelect({
+            control,
+            multiple: true,
+            allowNull: false,
+            minQueryLength,
+            fetchChoices: shortQueryFetch(),
+          });
+          await flushPromises();
+          await search(wrapper, 'Choice');
+          await flushPromises();
+
+          await select(wrapper, []);
+
+          expect(control.value).toEqual([1]);
+          expect(chipTexts(wrapper)).toEqual(['Choice 1']);
+        },
+      );
+
+      it('shows the chosen choice when the fetch for the cleared search text answers after the write', async () => {
+        const { fetchChoices, release } = deferredFetchChoices();
+        const control = new Field<number | null>({ value: null });
+        const wrapper = mountSelect({ control, fetchChoices });
+        await release();
+        await search(wrapper, 'Choice 4');
+        await release();
+
+        await select(wrapper, 4);
+        expect(control.value).toBe(4);
+        await release();
+
+        expect(chipTexts(wrapper)).toEqual(['Choice 4']);
+        expect(itemTitles(wrapper)).toEqual(['Choice 4', 'Choice 1', 'Choice 2', 'Choice 3']);
+      });
+    });
+
     describe('fetchDebounce', () => {
       it('fetches the last query once it has not changed for fetchDebounce', async () => {
         useFakeTimeouts();

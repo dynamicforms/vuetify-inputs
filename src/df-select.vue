@@ -825,8 +825,7 @@ function onSelect(/* val: any */) {
       multiple.value && Array.isArray(selected.value) ? withHiddenIds(selected.value) : selected.value,
       multiple.value,
     );
-    // without allowNull, a selection of a multiple select keeps its last choice: the menu toggles a selected option off
-    if (!allowNull.value && multiple.value && isEmptyValue(mcVal)) {
+    if (keepsValue(mcVal)) {
       syncSelected(currentValue());
       return;
     }
@@ -886,10 +885,16 @@ function cancelDebounce() {
   debouncePending.value = false;
 }
 
-// The ids of the chosen choices: of the selection while onSelect() has yet to write it, else of the value and the
-// selection.
+// Without allowNull, a selection of a multiple select keeps its last choice: the menu toggles a selected option off.
+// onSelect() does not write such a selection.
+function keepsValue(selection: any): boolean {
+  return !allowNull.value && multiple.value && isEmptyValue(selection);
+}
+
+// The ids of the chosen choices: of the selection while onSelect() has yet to write it, unless the value is kept,
+// else of the value and the selection.
 function chosenIds(): any[] {
-  const sources = selectsPending ? [selected.value] : [currentValue(), selected.value];
+  const sources = selectsPending && !keepsValue(selected.value) ? [selected.value] : [currentValue(), selected.value];
   return sources.flatMap((val) => (val == null ? [] : castArray(val)));
 }
 
@@ -945,10 +950,11 @@ async function fetchQuery(queryValue: any, idValue: any, chosenOnly = false): Pr
     if (fetchCounter !== fetchCounterGlobal.value) return;
     const ids = chosenOnly ? chosenIds() : [];
     const newChoices = chosenOnly ? fetched.filter((choice) => ids.includes(choice.id)) : fetched;
-    // Taken after the fetch, from the value: choices resolveValueChoices() loaded while this call was in flight
-    // must survive the search results replacing the rest. The fetched choices keep their order, so that a list loaded
-    // again while the menu is open does not move its options; the value's choices the fetch did not return lead.
-    const missing = uncoveredIds(newChoices, currentValue());
+    // Taken after the fetch, from the chosen ids: choices resolveValueChoices() loaded while this call was in flight
+    // and the choice of a selection onSelect() has yet to write must survive the search results replacing the rest.
+    // The fetched choices keep their order, so that a list loaded again while the menu is open does not move its
+    // options; the chosen choices the fetch did not return lead.
+    const missing = uncoveredIds(newChoices, chosenIds());
     const selectedChoices = getSelectedChoices(loadedChoices.value, missing);
     setLoaded(unionBy([...selectedChoices, ...newChoices], 'id'));
     justLoaded = true;
