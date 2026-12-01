@@ -1442,24 +1442,105 @@ describe('DfSelect', () => {
       expect(sent).toEqual([]);
     });
 
-    it('an arrow key on a menu opened by a click is not held', async () => {
-      const control = new Field<number | null>({ value: 2 });
-      const wrapper = mountOpening({ control, choices: ALL_CHOICES });
-      await flushPromises();
-
-      // jsdom's focus: an option of the hidden menu takes the focus, and the arrow key moves it at once
-      HTMLElement.prototype.focus = focus;
+    async function openWithClick(wrapper: Wrapper) {
       input(wrapper).focus();
       await wrapper.find('.v-field').trigger('mousedown');
       await flushPromises();
       expect(expanded(wrapper)).toBe('true');
-      const arrow = await press(input(wrapper), 'ArrowDown');
+    }
+
+    it('holds an arrow key on a hidden click-opened menu and sends it to the input once it has entered', async () => {
+      const control = new Field<number | null>({ value: 2 });
+      const wrapper = mountOpening({ control, choices: ALL_CHOICES });
+      await flushPromises();
+
+      await openWithClick(wrapper);
       const sent = recordSentKeys();
+      const arrow = await press(input(wrapper), 'ArrowDown');
+      expect(arrow.defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(input(wrapper));
+      expect(sent).toEqual([]);
+
       await runFrames();
+      expect(sent).toEqual([{ key: 'ArrowDown', on: '' }]);
+      expect(focusedText()).toBe('Choice 3');
+    });
+
+    it('an arrow key on a shown menu opened by a click is not held', async () => {
+      const control = new Field<number | null>({ value: 2 });
+      const wrapper = mountOpening({ control, choices: ALL_CHOICES });
+      await flushPromises();
+
+      await openWithClick(wrapper);
+      await runFrames();
+      const sent = recordSentKeys();
+      const arrow = await press(input(wrapper), 'ArrowDown');
 
       expect(arrow.defaultPrevented).toBe(true);
       expect(focusedText()).toBe('Choice 3');
       expect(sent).toEqual([]);
+    });
+
+    it('Enter after arrow keys held on a click-opened menu picks the option they reach from the choice', async () => {
+      const control = new Field<number | null>({ value: 2 });
+      const wrapper = mountOpening({ control, choices: ALL_CHOICES });
+      await flushPromises();
+
+      await openWithClick(wrapper);
+      await press(input(wrapper), 'ArrowDown');
+      await press(input(wrapper), 'ArrowDown');
+      const enter = await press(input(wrapper), 'Enter');
+      await runFrames();
+
+      expect(enter.defaultPrevented).toBe(true);
+      expect(control.value).toBe(4);
+      expect(expanded(wrapper)).toBe('false');
+    });
+
+    it('Tab after arrow keys held on a click-opened menu without a chosen option: the first key lands', async () => {
+      const control = new Field<number | null>({ value: null });
+      const wrapper = mountOpening({ control, choices: ALL_CHOICES });
+      await flushPromises();
+
+      await openWithClick(wrapper);
+      await press(input(wrapper), 'ArrowUp');
+      await press(input(wrapper), 'ArrowUp');
+      await press(input(wrapper), 'Tab');
+      await runFrames();
+
+      expect(control.value).toBe(3);
+      expect(expanded(wrapper)).toBe('false');
+    });
+
+    it('Tab or Enter on a menu opened by a click without held arrow keys is left to the menu keys', async () => {
+      const control = new Field<number | null>({ value: 2 });
+      const wrapper = mountOpening({ control, choices: ALL_CHOICES });
+      await flushPromises();
+
+      await openWithClick(wrapper);
+      const enter = await press(input(wrapper), 'Enter');
+      await runFrames();
+
+      expect(enter.defaultPrevented).toBe(true);
+      expect(control.value).toBe(2);
+    });
+
+    it('arrow keys on a click-opened menu move on from the option Enter toggles in a multiple select', async () => {
+      const control = new Field<number[]>({ value: [1] });
+      const wrapper = mountOpening({ control, choices: ALL_CHOICES, multiple: true });
+      await flushPromises();
+
+      await openWithClick(wrapper);
+      await press(input(wrapper), 'ArrowDown');
+      await press(input(wrapper), 'Enter');
+      expect(control.value).toEqual([1, 2]);
+      const sent = recordSentKeys();
+      await press(input(wrapper), 'ArrowDown');
+      expect(sent).toEqual([]);
+      await runFrames();
+
+      expect(sent).toEqual([{ key: 'ArrowDown', on: 'Choice 2' }]);
+      expect(expanded(wrapper)).toBe('true');
     });
 
     describe.each(['at once', 'next macrotask', 'delayed', 'rejected'] as const)(

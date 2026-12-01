@@ -1611,6 +1611,135 @@ test.describe("keys while the menu is open", () => {
           await expectClosedPastField(page, select);
           await expect(chips(select)).toHaveText(["Banana"]);
         });
+
+        // A click opens the menu without focusing an option; ArrowDown then focuses the option after the chosen one
+        // (ArrowUp: before it), else the first (ArrowUp: the last) one. Locator clicks wait for animation frames,
+        // which the hidden phase holds: the mouse clicks at the field's position.
+        async function clickOpen(page: Page, select: Locator, phase: Phase) {
+          const box = await select.locator(".v-field").boundingBox();
+          if (!box) throw new Error("the field is not shown");
+          const opening = await holdOpening(page, phase);
+          await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+          await expect(textInput(select)).toHaveAttribute("aria-expanded", "true");
+          await opening.opened();
+          return opening;
+        }
+
+        test("click-opened single select: ArrowDown focuses the option after the chosen one", async ({ page }) => {
+          await openSelectPage(page);
+          const select = countrySelect(page);
+          const name = await countryNear(page, 1);
+
+          const opening = await clickOpen(page, select, phase);
+          await page.keyboard.press("ArrowDown");
+          await opening.entered();
+          await expect(option(page, name)).toBeFocused();
+          await page.keyboard.press("Enter");
+          await expect(chips(select)).toHaveText([name]);
+        });
+
+        test("click-opened single select: Enter after two ArrowDown keys picks the second option after the chosen one", async ({
+          page,
+        }) => {
+          await openSelectPage(page);
+          const select = countrySelect(page);
+          const name = await countryNear(page, 2);
+
+          const opening = await clickOpen(page, select, phase);
+          await page.keyboard.press("ArrowDown");
+          await page.keyboard.press("ArrowDown");
+          await page.keyboard.press("Enter");
+          await expect(chips(select)).toHaveText([name]);
+          await opening.entered();
+          await expectClosedInInput(page, textInput(select));
+          await expect(chips(select)).toHaveText([name]);
+        });
+
+        test("click-opened single select: Tab after ArrowUp picks the option before the chosen one and leaves the field", async ({
+          page,
+        }) => {
+          await openSelectPage(page);
+          const select = countrySelect(page);
+          const name = await countryNear(page, -1);
+
+          const opening = await clickOpen(page, select, phase);
+          await page.keyboard.press("ArrowUp");
+          await page.keyboard.press("Tab");
+          await expect(chips(select)).toHaveText([name]);
+          await opening.entered();
+          await expectClosedPastField(
+            page,
+            select,
+            personDemo(page).getByRole("button", { name: /First Name/ }),
+          );
+          await expect(chips(select)).toHaveText([name]);
+        });
+
+        test("click-opened multiple select: Tab after two ArrowDown keys adds the second option after the chosen one", async ({
+          page,
+        }) => {
+          await openSelectPage(page);
+          const select = fruitSelect(page);
+
+          const opening = await clickOpen(page, select, phase);
+          await page.keyboard.press("ArrowDown");
+          await page.keyboard.press("ArrowDown");
+          await page.keyboard.press("Tab");
+          await expect(chips(select)).toHaveText(["Cherry", "Elderflower"]);
+          await opening.entered();
+          await expectClosedPastField(page, select);
+          await expect(chips(select)).toHaveText(["Cherry", "Elderflower"]);
+        });
+
+        test("click-opened multiple select: Enter after ArrowDown adds the option after the chosen one, which keeps the focus", async ({
+          page,
+        }) => {
+          await openSelectPage(page);
+          const select = fruitSelect(page);
+
+          const opening = await clickOpen(page, select, phase);
+          await page.keyboard.press("ArrowDown");
+          await page.keyboard.press("Enter");
+          await expect(chips(select)).toHaveText(["Cherry", "Durian"]);
+          await opening.entered();
+          await expect(option(page, "Durian")).toBeFocused();
+          await page.keyboard.press("ArrowDown");
+          await expect(option(page, "Elderflower")).toBeFocused();
+          await page.keyboard.press("Escape");
+          await expect(chips(select)).toHaveText(["Cherry", "Durian"]);
+        });
+
+        test("menu opened by typed text: ArrowDown focuses the first matching option", async ({ page }) => {
+          await openSelectPage(page);
+          const select = fruitSelect(page);
+          const input = textInput(select);
+          await input.focus();
+
+          const opening = await holdOpening(page, phase);
+          await page.keyboard.type("e");
+          await expect(input).toHaveAttribute("aria-expanded", "true");
+          await opening.opened();
+          await page.keyboard.press("ArrowDown");
+          await opening.entered();
+          await expect(menu(page).getByRole("option")).toHaveText(["Apple", "Cherry", "Elderflower"]);
+          await expect(option(page, "Apple")).toBeFocused();
+        });
+
+        test("click-opened multiple select without a choice: ArrowUp focuses the last option", async ({ page }) => {
+          await openSelectPage(page);
+          const select = fruitSelect(page);
+          await select.locator(".v-field").hover();
+          await select.getByRole("button", { name: "Clear Choose your fruit" }).click();
+          await expect(chips(select)).toHaveCount(0);
+          await clickElsewhere(basicDemo(page));
+
+          const opening = await clickOpen(page, select, phase);
+          await page.keyboard.press("ArrowUp");
+          await opening.entered();
+          await expect(option(page, "Elderflower")).toBeFocused();
+          await page.keyboard.press("ArrowUp");
+          await expect(option(page, "Durian")).toBeFocused();
+        });
       });
     }
   });
