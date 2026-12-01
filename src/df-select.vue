@@ -509,10 +509,20 @@ let heldArrows: string[] = [];
 // set by a key other than a held arrow key while the landing is pending
 let keysAfterOpening = false;
 let userFocus: Element | null = null;
+// set from the menu's entering until the held arrow keys have been sent
+let releasing = false;
+// set while a held arrow key is sent: the key is not held again
+let sendingKey = false;
+// counts the menu's openings and closes; a release of held arrow keys stops once the count changes
+let landingGeneration = 0;
 
 const MODIFIER_KEYS = ['Shift', 'Control', 'Alt', 'Meta', 'AltGraph', 'CapsLock'];
+// ms Vuetify waits for the virtual scroll to mount an option it focuses
+const OPTION_FOCUS_TIMEOUT = 500;
 
 function awaitLanding(pending: boolean, step = 0) {
+  landingGeneration++;
+  releasing = false;
   landingPending = pending;
   landingStep = step;
   landingTarget = null;
@@ -521,13 +531,51 @@ function awaitLanding(pending: boolean, step = 0) {
   userFocus = null;
 }
 
-// the held arrow keys, on the element that holds the focus
-function releaseArrows() {
-  const keys = heldArrows;
-  heldArrows = [];
-  keys.forEach((key) =>
-    document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })),
-  );
+// Resolves once the focus has left `from`, or after Vuetify's limit for focusing an option the virtual scroll has yet
+// to mount.
+function focusLeaves(from: Element | null): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => {
+      document.removeEventListener('focusin', done, true);
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(done, OPTION_FOCUS_TIMEOUT);
+    document.addEventListener('focusin', done, true);
+    if (document.activeElement !== from) done();
+  });
+}
+
+// whether Vuetify is still to focus an option: the focus is on `from` while the option the held keys reach is another
+function focusPending(from: Element | null, steps: number): boolean {
+  const state = selectState();
+  const item = state?.menu ? reachedItem(state, steps) : null;
+  return !!item && document.activeElement === from && focusedItem()?.value !== item.value;
+}
+
+/**
+ * Sends the held arrow keys one by one to the element that holds the focus, each once Vuetify has moved the focus for
+ * the one before: Vuetify focuses an option the virtual scroll has yet to mount in a later frame, and a key sent before
+ * then moves on from the element the focus is still on. They stay held, as is a further key, until they are sent.
+ */
+async function releaseArrows() {
+  const generation = landingGeneration;
+  releasing = true;
+  const landing = document.activeElement;
+  if (focusPending(landing, 0)) await focusLeaves(landing);
+  while (generation === landingGeneration && heldArrows.length) {
+    const key = heldArrows[0];
+    const from = document.activeElement;
+    sendingKey = true;
+    try {
+      from?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    } finally {
+      sendingKey = false;
+    }
+    if (focusPending(from, 1)) await focusLeaves(from);
+    if (generation === landingGeneration && heldArrows[0] === key) heldArrows.shift();
+  }
+  if (generation === landingGeneration) awaitLanding(false);
 }
 
 // Records where the user's key has left the focus, once the key's handlers have run.
@@ -539,8 +587,9 @@ function trackUserFocus() {
 
 // A key while the landing is pending, on the input or in the menu. Returns whether the key was taken.
 function onKeyBeforeLanding(event: KeyboardEvent, fromMenu: boolean): boolean {
-  if (!landingPending || MODIFIER_KEYS.includes(event.key)) return false;
-  const onInput = !fromMenu && event.target === searchInput();
+  if (!landingPending || sendingKey || MODIFIER_KEYS.includes(event.key)) return false;
+  // while held keys are sent, the focus moves from the input to the options
+  const onInput = (!fromMenu && event.target === searchInput()) || releasing;
   const arrow = event.key === 'ArrowDown' || event.key === 'ArrowUp';
   const plain = !event.altKey && !event.ctrlKey && !event.metaKey;
   const holding = heldArrows.length > 0 || landingTarget !== null;
@@ -596,18 +645,21 @@ function navigableIndex(items: any[], from: number, step: number): number {
 }
 
 /**
- * The option the held arrow keys reach from the landing, as Vuetify's keyboard model has it once the menu shows: the
- * landing focuses the first chosen option while no text is typed, else the first option (ArrowDown) or the last one
- * (ArrowUp); each arrow key moves to the next option that takes the focus, past the list's ends. On a menu without a
- * landing the first arrow key moves on from that chosen option, or without one lands on the first or last option. Null
- * without options, and on a menu without a landing before an arrow key.
+ * The option the first `count` held arrow keys (all by default) reach from the landing, as Vuetify's keyboard model has
+ * it once the menu shows: the landing focuses the first chosen option while no text is typed, else the first option
+ * (ArrowDown) or the last one (ArrowUp); each arrow key moves to the next option that takes the focus, past the list's
+ * ends. On a menu without a landing the first arrow key moves on from that chosen option, or without one lands on the
+ * first or last option. Once an option holds the focus, the keys move on from it. Null without options, and on a menu
+ * without a landing before an arrow key.
  */
-function reachedItem(state: SelectState): any {
+function reachedItem(state: SelectState, count = heldArrows.length): any {
   const items = state.filteredItems;
   const target = landingTarget;
-  const steps = heldArrows.map((key) => (key === 'ArrowDown' ? 1 : -1));
-  if (!landingStep && !target && !steps.length) return null;
-  let index = target ? items.findIndex((item) => item.value === target.value) : -1;
+  const focused = focusedItem();
+  const steps = heldArrows.slice(0, count).map((key) => (key === 'ArrowDown' ? 1 : -1));
+  if (!landingStep && !target && !focused && !steps.length) return null;
+  let index = focused ? items.findIndex((item) => item.value === focused.value) : -1;
+  if (index < 0 && target) index = items.findIndex((item) => item.value === target.value);
   if (index < 0) index = state.isPristine ? items.findIndex((item) => isChosen(item)) : -1;
   if (index < 0) {
     const step = landingStep || steps.shift();
@@ -621,6 +673,12 @@ function reachedItem(state: SelectState): any {
   return items[index] ?? null;
 }
 
+// the item of the option in the menu that holds the focus
+function focusedItem(): any {
+  const option = document.activeElement?.closest('.v-list-item');
+  return option && menuContent?.contains(option) ? (optionItems.get(option) ?? null) : null;
+}
+
 // whether the menu is mounted and not shown yet: its options take no focus
 function menuHidden(): boolean {
   return menuContent?.style.visibility === 'hidden';
@@ -628,13 +686,11 @@ function menuHidden(): boolean {
 
 // once the menu has entered, after Vuetify's landing
 function onMenuAfterEnter() {
-  if (!landingPending) return;
-  const held = heldArrows;
-  const keys = keysAfterOpening;
+  if (!landingPending || releasing) return;
   const focus = userFocus;
   const target = landingTarget;
-  awaitLanding(false);
-  if (keys) {
+  if (keysAfterOpening) {
+    awaitLanding(false);
     if (focus instanceof HTMLElement && focus.isConnected && focus !== document.activeElement) focus.focus();
     return;
   }
@@ -644,8 +700,7 @@ function onMenuAfterEnter() {
     );
     if (option instanceof HTMLElement) option.focus();
   }
-  heldArrows = held;
-  releaseArrows();
+  void releaseArrows();
 }
 
 // a value set from outside the component: its choices are resolved and the select shows it

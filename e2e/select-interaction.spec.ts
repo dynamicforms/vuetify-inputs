@@ -1742,6 +1742,70 @@ test.describe("keys while the menu is open", () => {
         });
       });
     }
+
+    // The country menu's virtual scroll mounts its last options only once Vuetify scrolls to them: Vuetify focuses the
+    // last option a frame after the key, and each held key goes on from the option the one before has focused.
+    test.describe("held keys on a long menu without a choice", () => {
+      async function clearCountry(page: Page): Promise<Locator> {
+        const select = countrySelect(page);
+        await select.locator(".v-field").hover();
+        await select.getByRole("button", { name: /^Clear/ }).click();
+        await expect(chips(select)).toHaveCount(0);
+        await clickElsewhere(personDemo(page));
+        await expect(menu(page)).toHaveCount(0);
+        await select.scrollIntoViewIfNeeded();
+        return select;
+      }
+
+      // the name of the option `offset` places before the end of the country menu
+      async function countryFromEnd(page: Page, select: Locator, offset: number): Promise<string> {
+        await select.locator(".v-field").click();
+        await menuEntered(page);
+        const size = Number(await menu(page).getByRole("option").first().getAttribute("aria-setsize"));
+        await page.keyboard.press("ArrowUp");
+        await expect(menu(page).locator(`[aria-posinset="${size}"]`)).toBeFocused();
+        const name = await menu(page).locator(`[aria-posinset="${size - offset}"]`).textContent();
+        await page.keyboard.press("Escape");
+        await expect(menu(page)).toHaveCount(0);
+        return (name ?? "").trim();
+      }
+
+      test("click-opened: two ArrowUp keys focus the option before the last one", async ({ page }) => {
+        await openSelectPage(page);
+        const select = await clearCountry(page);
+        const name = await countryFromEnd(page, select, 1);
+        await clickElsewhere(personDemo(page));
+
+        const box = await select.locator(".v-field").boundingBox();
+        if (!box) throw new Error("the field is not shown");
+        const opening = await holdOpening(page, "hidden");
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+        await expect(textInput(select)).toHaveAttribute("aria-expanded", "true");
+        await page.keyboard.press("ArrowUp");
+        await page.keyboard.press("ArrowUp");
+        await opening.entered();
+        await expect(option(page, name)).toBeFocused();
+        await page.keyboard.press("Enter");
+        await expect(chips(select)).toHaveText([name]);
+      });
+
+      test("arrow-opened: a further ArrowUp moves on from the last option", async ({ page }) => {
+        await openSelectPage(page);
+        const select = await clearCountry(page);
+        const name = await countryFromEnd(page, select, 1);
+        const input = textInput(select);
+        await clickElsewhere(personDemo(page));
+
+        const opening = await holdOpening(page, "hidden");
+        await input.focus();
+        await page.keyboard.press("ArrowUp");
+        await page.keyboard.press("ArrowUp");
+        await opening.entered();
+        await expect(option(page, name)).toBeFocused();
+        await page.keyboard.press("Enter");
+        await expect(chips(select)).toHaveText([name]);
+      });
+    });
   });
 
   test.describe("select with fetchChoices", () => {
