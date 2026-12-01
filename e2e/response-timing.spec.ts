@@ -101,3 +101,26 @@ for (const timing of TIMINGS) {
     });
   });
 }
+
+test('an image field disabled while the browser reads the clipboard takes no image', async ({ page }) => {
+  // the browser answers the clipboard read after its permission prompt, here after 1500 ms
+  await page.addInitScript(
+    ({ base64, ms }) => {
+      const blob = new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], { type: 'image/png' });
+      const item = { types: ['image/png'], getType: async () => blob };
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { read: () => new Promise((resolve) => setTimeout(() => resolve([item]), ms)) },
+      });
+    },
+    { base64: PNG_BASE64, ms: DELAYED_MS },
+  );
+  await openPage(page, 'immediate');
+
+  await page.getByRole('button', { name: 'Paste image from clipboard' }).click();
+  await page.getByRole('button', { name: 'Disable fields' }).click();
+  await allAnswered(page);
+
+  await expect(progress(page)).toHaveCount(0);
+  await expect(imageValue(page)).toHaveText('No image');
+});

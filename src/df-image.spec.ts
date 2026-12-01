@@ -266,6 +266,37 @@ describe('DfImage', () => {
           expect(control.value).toBe(UPLOADED);
         }
       });
+
+      it.each(['macrotask', 'delayed'] as ResponseTiming[])(
+        'a field disabled before the clipboard answers (%s) takes no image',
+        async (timing) => {
+          clipboardAnswering(timing);
+          const control = new Form.Field<string | null>({ value: 'https://example.com/existing.png' });
+          const { wrapper, settle } = await pasteWithButton(control);
+
+          control.access = 'disabled';
+          await settle();
+
+          expect(comms.upload).not.toHaveBeenCalled();
+          expect(control.value).toBe('https://example.com/existing.png');
+          expect(shownImage(wrapper)).toBe('https://example.com/existing.png');
+        },
+      );
+
+      it.each(['macrotask', 'delayed'] as ResponseTiming[])(
+        'a field made read-only before the clipboard image is read (%s) takes no image',
+        async (timing) => {
+          clipboardAnswering('immediate', timing);
+          const control = new Form.Field<string | null>({ value: null });
+          const { settle } = await pasteWithButton(control);
+
+          control.access = 'readonly';
+          await settle();
+
+          expect(comms.upload).not.toHaveBeenCalled();
+          expect(control.value).toBeNull();
+        },
+      );
     });
 
     it('uploads an image pasted with Ctrl+V', async () => {
