@@ -5,6 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import DfImage from '@/df-image.vue';
 import { FileComms } from '@/helpers';
 import { fileList, makeComms, pickFile, PNG_BYTES, pngFile, touchGone } from '@/test-utils/files';
+import {
+  collectUnhandledRejections,
+  isRejecting,
+  respond,
+  RESPONSE_TIMINGS,
+  type ResponseTiming,
+  settleResponses,
+} from '@/test-utils/response-timing';
 
 const GONE = 'The uploaded image is no longer available on the server.';
 
@@ -191,6 +199,104 @@ describe('DfImage', () => {
       await vi.advanceTimersByTimeAsync(0);
 
       expect(comms.upload).not.toHaveBeenCalled();
+    });
+
+    describe('with every response timing of the clipboard', () => {
+      const UPLOADED = 'https://example.com/uploaded.png';
+      const blob = () => new Blob([PNG_BYTES], { type: 'image/png' });
+      const shownImage = (wrapper: ReturnType<typeof mountImage>) =>
+        wrapper.findComponent({ name: 'VImg' }).exists() ? wrapper.findComponent({ name: 'VImg' }).props('src') : null;
+
+      // the clipboard answers read() with `readTiming` and getType() of its image with `typeTiming`
+      function clipboardAnswering(readTiming: ResponseTiming, typeTiming: ResponseTiming = 'immediate') {
+        const item = { types: ['image/png'], getType: vi.fn(() => respond(typeTiming, blob())) };
+        setClipboard(() => respond(readTiming, [item]));
+      }
+
+      async function pasteWithButton(control: Form.Field<string | null>) {
+        const wrapper = mountImage({ control });
+        await wrapper.vm.$nextTick();
+        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const rejections = collectUnhandledRejections();
+        await wrapper.find('.df-image-paste-btn').trigger('click');
+        return {
+          wrapper,
+          async settle() {
+            await settleResponses();
+            await rejections.stop();
+            errorSpy.mockRestore();
+            warnSpy.mockRestore();
+          },
+        };
+      }
+
+      it.each(RESPONSE_TIMINGS)(
+        'the paste button uploads the image of a clipboard read answered %s',
+        async (timing) => {
+          clipboardAnswering(timing);
+          const control = new Form.Field<string | null>({ value: null });
+          const { wrapper, settle } = await pasteWithButton(control);
+          await settle();
+
+          if (isRejecting(timing)) {
+            expect(comms.upload).not.toHaveBeenCalled();
+            expect(control.value).toBeNull();
+            expect(wrapper.find('.df-image-placeholder').exists()).toBe(true);
+          } else {
+            expect(comms.upload).toHaveBeenCalledTimes(1);
+            expect(control.value).toBe(UPLOADED);
+            expect(shownImage(wrapper)).toBe('blob:mock-url');
+          }
+        },
+      );
+
+      it.each(RESPONSE_TIMINGS)('the paste button uploads the clipboard image read %s', async (timing) => {
+        clipboardAnswering('immediate', timing);
+        const control = new Form.Field<string | null>({ value: null });
+        const { wrapper, settle } = await pasteWithButton(control);
+        await settle();
+
+        if (isRejecting(timing)) {
+          expect(comms.upload).not.toHaveBeenCalled();
+          expect(control.value).toBeNull();
+          expect(wrapper.find('.df-image-placeholder').exists()).toBe(true);
+        } else {
+          expect(comms.upload).toHaveBeenCalledTimes(1);
+          expect(control.value).toBe(UPLOADED);
+        }
+      });
+
+      it.each(['macrotask', 'delayed'] as ResponseTiming[])(
+        'a field disabled before the clipboard answers (%s) takes no image',
+        async (timing) => {
+          clipboardAnswering(timing);
+          const control = new Form.Field<string | null>({ value: 'https://example.com/existing.png' });
+          const { wrapper, settle } = await pasteWithButton(control);
+
+          control.access = 'disabled';
+          await settle();
+
+          expect(comms.upload).not.toHaveBeenCalled();
+          expect(control.value).toBe('https://example.com/existing.png');
+          expect(shownImage(wrapper)).toBe('https://example.com/existing.png');
+        },
+      );
+
+      it.each(['macrotask', 'delayed'] as ResponseTiming[])(
+        'a field made read-only before the clipboard image is read (%s) takes no image',
+        async (timing) => {
+          clipboardAnswering('immediate', timing);
+          const control = new Form.Field<string | null>({ value: null });
+          const { settle } = await pasteWithButton(control);
+
+          control.access = 'readonly';
+          await settle();
+
+          expect(comms.upload).not.toHaveBeenCalled();
+          expect(control.value).toBeNull();
+        },
+      );
     });
 
     it('uploads an image pasted with Ctrl+V', async () => {

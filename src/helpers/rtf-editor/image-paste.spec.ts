@@ -1,5 +1,8 @@
+import Image from '@tiptap/extension-image';
 import { Fragment, Node as PMNode, Schema, Slice } from '@tiptap/pm/model';
 import { EditorState } from '@tiptap/pm/state';
+import StarterKit from '@tiptap/starter-kit';
+import { Editor } from '@tiptap/vue-3';
 import { describe, expect, it, vi } from 'vitest';
 
 import { extractImageFiles } from '../image-files';
@@ -36,7 +39,7 @@ function docWith(...nodes: PMNode[]) {
 
 function fakeView(doc: PMNode) {
   const state = EditorState.create({ schema, doc });
-  return { state, dispatch: vi.fn() };
+  return { state, dispatch: vi.fn(), editable: true, isDestroyed: false };
 }
 
 describe('fileToDataUrl', () => {
@@ -127,5 +130,53 @@ describe('createImagePasteHandler', () => {
     await vi.waitFor(() => expect(chain).toHaveBeenCalled());
     expect(insertContent).toHaveBeenCalledWith([expect.objectContaining({ type: 'image' })]);
     expect(run).toHaveBeenCalled();
+  });
+});
+
+describe('createImagePasteHandler on an editor that stops taking edits', () => {
+  function pastingEditor() {
+    const editor = new Editor({
+      extensions: [StarterKit, Image.configure({ allowBase64: true })],
+      content: '<p>Text</p>',
+    });
+    const handler = createImagePasteHandler(() => editor);
+    const paste = () => handler(editor.view, fakeClipboardEvent([pngFile()]), Slice.empty);
+    // the image is read with FileReader, which answers on a later task
+    const readFinished = () => fileToDataUrl(pngFile());
+    return { editor, paste, readFinished };
+  }
+
+  it('inserts the pasted image into an editable editor', async () => {
+    const { editor, paste } = pastingEditor();
+
+    paste();
+
+    await vi.waitFor(() => expect(editor.getHTML()).toMatch(/<img src="data:image\/png;base64,/));
+    editor.destroy();
+  });
+
+  it('inserts no image into an editor made read-only while the image is read', async () => {
+    const { editor, paste, readFinished } = pastingEditor();
+
+    paste();
+    editor.setEditable(false);
+    await readFinished();
+    await readFinished();
+
+    expect(editor.getHTML()).toBe('<p>Text</p>');
+    editor.destroy();
+  });
+
+  it('inserts nothing once the editor is destroyed while the image is read', async () => {
+    const { editor, paste, readFinished } = pastingEditor();
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    paste();
+    editor.destroy();
+    await readFinished();
+    await readFinished();
+
+    expect(errors).not.toHaveBeenCalled();
+    errors.mockRestore();
   });
 });

@@ -1,6 +1,6 @@
 import { Action as FormAction, ExecuteAction, Field, Group, SubmitAction, Validators } from '@dynamicforms/vue-forms';
 import { flushPromises, GlobalMountOptions, mount } from '@vue/test-utils';
-import { vi } from 'vitest';
+import { afterEach, beforeEach, vi } from 'vitest';
 import { nextTick, Ref, ref } from 'vue';
 import { CachedIcon } from 'vue-cached-icon';
 import { createVuetify } from 'vuetify';
@@ -10,6 +10,15 @@ import { VBtn } from 'vuetify/components';
 import DfActions from '@/df-actions.vue';
 import { DfActionsProps } from '@/dynamicforms-component-props';
 import { Action, HtmlString } from '@/helpers';
+import {
+  answersOnLaterTask,
+  collectUnhandledRejections,
+  isRejecting,
+  responder,
+  RESPONSE_TIMINGS,
+  ServerError,
+  settleResponses,
+} from '@/test-utils/response-timing';
 
 describe('DfActions', () => {
   const mountActions = (
@@ -374,6 +383,68 @@ describe('DfActions', () => {
       release();
       await executeSpy.mock.results[0].value;
       expect(executeSpy).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('with every response timing of the action handler', () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    const runningAction = (handler: (...args: any[]) => any) => {
+      const fn = vi.fn(handler);
+      return [
+        new Action({ value: { name: 'save', label: 'Save', showLabel: true }, actions: [new ExecuteAction(fn)] }),
+        fn,
+      ] as const;
+    };
+
+    it.each([false, true])('a synchronous handler leaves the button ready (simple: %s)', async (simple) => {
+      const [action, handler] = runningAction(() => 'done');
+      const wrapper = mountActions([action], { simple });
+      const button = wrapper.find('button');
+
+      await button.trigger('click');
+      await settleResponses();
+
+      expect(handler).toHaveBeenCalledTimes(1);
+      expect(button.attributes('disabled')).toBeUndefined();
+      expect(button.attributes('aria-busy')).toBeUndefined();
+      expect(wrapper.find('.v-btn--loading').exists()).toBe(false);
+
+      await button.trigger('click');
+      expect(handler).toHaveBeenCalledTimes(2);
+    });
+
+    describe.each([false, true])('simple: %s', (simple) => {
+      it.each(RESPONSE_TIMINGS)(
+        'a click runs the handler answered %s once and readies the button again',
+        async (timing) => {
+          const [action, handler] = runningAction(responder(timing, () => 'done'));
+          const wrapper = mountActions([action], { simple });
+          const button = wrapper.find('button');
+          const rejections = collectUnhandledRejections();
+
+          await button.trigger('click');
+          if (answersOnLaterTask(timing)) {
+            expect(button.attributes('disabled')).toBeDefined();
+            if (simple) expect(button.attributes('aria-busy')).toBe('true');
+            else expect(wrapper.find('.v-btn--loading').exists()).toBe(true);
+            await button.trigger('click');
+          }
+          await settleResponses();
+
+          expect(handler).toHaveBeenCalledTimes(1);
+          expect(button.attributes('disabled')).toBeUndefined();
+          expect(button.attributes('aria-busy')).toBeUndefined();
+          expect(wrapper.find('.v-btn--loading').exists()).toBe(false);
+
+          await button.trigger('click');
+          await settleResponses();
+          expect(handler).toHaveBeenCalledTimes(2);
+          const failure = expect.any(ServerError);
+          expect(await rejections.stop()).toEqual(isRejecting(timing) ? [failure, failure] : []);
+        },
+      );
     });
   });
 

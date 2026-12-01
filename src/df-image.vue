@@ -185,6 +185,8 @@ async function pasteFromClipboard() {
     const type = item.types.find((itemType) => itemType.startsWith('image/'));
     if (type) {
       const blob = await item.getType(type);
+      // the clipboard answers after a permission prompt; a field disabled or made read-only meanwhile takes no image
+      if (isDisabled.value) return;
       handleFile(new File([blob], `clipboard.${type.slice('image/'.length)}`, { type }));
       return;
     }

@@ -5,6 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import DfFile from '@/df-file.vue';
 import { FileComms } from '@/helpers';
 import { makeComms, pickFile, touchGone } from '@/test-utils/files';
+import {
+  collectUnhandledRejections,
+  isRejecting,
+  responder,
+  RESPONSE_TIMINGS,
+  ServerError,
+  settleResponses,
+} from '@/test-utils/response-timing';
 
 const GONE = 'The uploaded file is no longer available on the server.';
 
@@ -144,6 +152,48 @@ describe('DfFile', () => {
     await wrapper.find('.df-file-download-btn').trigger('click');
 
     expect(comms.getDownloadUrl).toHaveBeenCalledWith('doc.pdf');
+  });
+
+  describe('download with every response timing of getDownloadUrl', () => {
+    const downloadUrl = 'https://files.example.com/download/doc.pdf';
+
+    async function download(getDownloadUrl: FileComms['getDownloadUrl']) {
+      comms.getDownloadUrl = getDownloadUrl;
+      const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const rejections = collectUnhandledRejections();
+      try {
+        const wrapper = mountFile({ modelValue: 'contracts/doc.pdf' });
+        await wrapper.find('.df-file-download-btn').trigger('click');
+        await settleResponses();
+        return {
+          links: click.mock.contexts.map((link) => (link as HTMLAnchorElement).getAttribute('href')),
+          errors: [...(await rejections.stop()), ...errorSpy.mock.calls.flat().filter((arg) => arg instanceof Error)],
+        };
+      } finally {
+        await rejections.stop();
+        click.mockRestore();
+        errorSpy.mockRestore();
+        warnSpy.mockRestore();
+      }
+    }
+
+    it('downloads from a URL getDownloadUrl returns synchronously', async () => {
+      expect(await download(vi.fn(() => downloadUrl))).toEqual({ links: [downloadUrl], errors: [] });
+    });
+
+    it.each(RESPONSE_TIMINGS)('downloads from a URL getDownloadUrl answers %s', async (timing) => {
+      const { links, errors } = await download(responder(timing, () => downloadUrl));
+
+      if (isRejecting(timing)) {
+        expect(links).toEqual([]);
+        expect(errors).toEqual([expect.any(ServerError)]);
+      } else {
+        expect(links).toEqual([downloadUrl]);
+        expect(errors).toEqual([]);
+      }
+    });
   });
 
   it('uploads no file selected on a read-only field', async () => {

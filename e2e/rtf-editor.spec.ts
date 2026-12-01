@@ -74,3 +74,41 @@ test('the selection bubble menu stays hidden for an image but still works for te
   await page.keyboard.up('Shift');
   await expect(page.locator('.rtf-bubble-menu')).toBeVisible();
 });
+
+// pastes a PNG file into the editor and, when `thenClick` names a button, clicks it in the same task, before the
+// browser has read the file
+async function pasteImageFile(page: Page, thenClick?: string) {
+  await page.click('.rtf-content');
+  await page.locator('.rtf-content').evaluate(
+    (el, { base64, thenClick }) => {
+      const clipboardData = new DataTransfer();
+      const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+      clipboardData.items.add(new File([bytes], 'square.png', { type: 'image/png' }));
+      // Firefox ignores the clipboardData option of the ClipboardEvent constructor
+      const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'clipboardData', { value: clipboardData });
+      el.dispatchEvent(event);
+      if (thenClick) {
+        const button = [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === thenClick);
+        button!.click();
+      }
+    },
+    { base64: RED_SQUARE, thenClick },
+  );
+  await page.waitForTimeout(500);
+}
+
+test('a pasted image file is inserted into the editor', async ({ page }) => {
+  await pasteImageFile(page);
+
+  await expect(page.locator('.rtf-content img[src^="data:image/png"]')).toHaveCount(1);
+});
+
+for (const button of ['Make Read-only', 'Disable Editor']) {
+  test(`an editor changed with "${button}" while a pasted image file is read takes no image`, async ({ page }) => {
+    await pasteImageFile(page, button);
+
+    await expect(page.locator('.rtf-content img')).toHaveCount(0);
+    await expect(page.locator('.demo-container pre').first()).not.toContainText('<img');
+  });
+}
