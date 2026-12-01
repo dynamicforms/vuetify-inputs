@@ -1,26 +1,54 @@
 import Form from '@dynamicforms/vue-forms';
-import { mount } from '@vue/test-utils';
+import { mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import DfFile from '@/df-file.vue';
 import DfImage from '@/df-image.vue';
-import { FileComms } from '@/helpers';
+import { FileComms, FileGoneError } from '@/helpers';
 import { makeComms, pickFile, pngFile, touchGone } from '@/test-utils/files';
+import {
+  collectUnhandledRejections,
+  isRejecting,
+  REJECTING_TIMINGS,
+  RESOLVING_TIMINGS,
+  respond,
+  responder,
+  RESPONSE_TIMINGS,
+  ServerError,
+  settleResponses,
+} from '@/test-utils/response-timing';
 
 const GONE = 'The uploaded file is no longer available on the server.';
 
 const pdfFile = () => new File([new Uint8Array([37, 80, 68, 70])], 'doc.pdf', { type: 'application/pdf' });
 
+// what the field shows: the picked file's name or the identifier the value holds, or the preview image's URL
+const shownFile = (wrapper: VueWrapper<any>) => {
+  const fileInput = wrapper.findComponent({ name: 'VFileInput' });
+  if (fileInput.exists()) return (fileInput.props('modelValue') as File | null)?.name || fileInput.props('label') || '';
+  return wrapper.findComponent({ name: 'VImg' }).exists() ? wrapper.findComponent({ name: 'VImg' }).props('src') : '';
+};
+
 describe.each([
-  { name: 'DfFile', component: DfFile, file: pdfFile, id: 'file-id-1', existing: 'file-id-1' },
+  {
+    name: 'DfFile',
+    component: DfFile,
+    file: pdfFile,
+    id: 'file-id-1',
+    existing: 'file-id-1',
+    shownWhileUploaded: 'doc.pdf',
+    shownExisting: 'file-id-0',
+  },
   {
     name: 'DfImage',
     component: DfImage,
     file: pngFile,
     id: 'https://example.com/uploaded.png',
     existing: 'https://example.com/existing.png',
+    shownWhileUploaded: 'blob:mock-url',
+    shownExisting: 'file-id-0',
   },
-])('$name file upload', ({ component, file, id, existing }) => {
+])('$name file upload', ({ component, file, id, existing, shownWhileUploaded, shownExisting }) => {
   let comms: FileComms;
 
   const mountInput = (props: Record<string, any> = {}) =>
@@ -157,5 +185,133 @@ describe.each([
     await wrapper.vm.$nextTick();
 
     expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([id]);
+  });
+
+  describe('with every response timing of the backend', () => {
+    let uploads = 0;
+    const progressBar = (wrapper: VueWrapper<any>) => wrapper.find('[role="progressbar"][aria-label="Uploading"]');
+    const nextId = () => `file-id-${++uploads}`;
+
+    beforeEach(() => {
+      uploads = 0;
+    });
+
+    it.each(RESOLVING_TIMINGS)('a picked file answered %s is shown and held by the field', async (timing) => {
+      comms.upload = responder(timing, nextId);
+      const control = new Form.Field<string | null>({ value: null });
+      const wrapper = mountInput({ control, touchInterval: 2_000 });
+
+      await pickFile(wrapper, file());
+      if (timing === 'delayed') expect(progressBar(wrapper).exists()).toBe(true);
+      await settleResponses();
+
+      expect(progressBar(wrapper).exists()).toBe(false);
+      expect(control.value).toBe('file-id-1');
+      expect(control.touched).toBe(true);
+      expect(shownFile(wrapper)).toBe(shownWhileUploaded);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(comms.touch).toHaveBeenCalledWith('file-id-1');
+    });
+
+    it.each(RESOLVING_TIMINGS)('a file picked over an upload answered %s replaces it', async (timing) => {
+      comms.upload = responder(timing, nextId);
+      comms.delete = responder(timing, () => undefined);
+      const control = new Form.Field<string | null>({ value: null });
+      const wrapper = mountInput({ control });
+      await pickFile(wrapper, file());
+      await settleResponses();
+
+      await pickFile(wrapper, file());
+      await settleResponses();
+
+      expect(progressBar(wrapper).exists()).toBe(false);
+      expect(control.value).toBe('file-id-2');
+      expect(shownFile(wrapper)).toBe(shownWhileUploaded);
+      expect(comms.delete).toHaveBeenCalledExactlyOnceWith('file-id-1');
+    });
+
+    it.each(REJECTING_TIMINGS)(
+      'a failed upload (%s) leaves the field as it was, and a new pick uploads',
+      async (timing) => {
+        comms.upload = responder(timing, nextId);
+        const control = new Form.Field<string | null>({ value: 'file-id-0' });
+        const wrapper = mountInput({ control, touchInterval: 2_000 });
+        const rejections = collectUnhandledRejections();
+
+        await pickFile(wrapper, file());
+        await settleResponses();
+
+        expect(await rejections.stop()).toEqual([expect.any(ServerError)]);
+        expect(progressBar(wrapper).exists()).toBe(false);
+        expect(control.value).toBe('file-id-0');
+        expect(shownFile(wrapper)).toBe(shownExisting);
+        await vi.advanceTimersByTimeAsync(2_000);
+        expect(comms.touch).not.toHaveBeenCalled();
+
+        comms.upload = responder('immediate', () => 'file-id-9');
+        await pickFile(wrapper, file());
+        await settleResponses();
+        expect(control.value).toBe('file-id-9');
+        expect(shownFile(wrapper)).toBe(shownWhileUploaded);
+      },
+    );
+
+    it.each(RESPONSE_TIMINGS)('clearing an upload whose deletion is answered %s empties the field', async (timing) => {
+      comms.upload = responder('immediate', nextId);
+      comms.delete = responder(timing, () => undefined);
+      const control = new Form.Field<string | null>({ value: null });
+      const wrapper = mountInput({ control, touchInterval: 2_000 });
+      await pickFile(wrapper, file());
+      await settleResponses();
+      const rejections = collectUnhandledRejections();
+
+      await wrapper.findComponent({ name: 'VField' }).vm.$emit('click:clear');
+      expect(control.value).toBeNull();
+      await settleResponses();
+
+      expect(await rejections.stop()).toEqual(isRejecting(timing) ? [expect.any(ServerError)] : []);
+      expect(comms.delete).toHaveBeenCalledExactlyOnceWith('file-id-1');
+      expect(control.value).toBeNull();
+      expect(shownFile(wrapper)).toBe('');
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(comms.touch).not.toHaveBeenCalled();
+    });
+
+    it.each(RESPONSE_TIMINGS)('an upload kept alive by a touch answered %s stays in the field', async (timing) => {
+      comms.upload = responder('immediate', nextId);
+      comms.touch = responder(timing, () => undefined);
+      const control = new Form.Field<string | null>({ value: null });
+      const wrapper = mountInput({ control, touchInterval: 1_000 });
+      await pickFile(wrapper, file());
+
+      await vi.advanceTimersByTimeAsync(1_000);
+      await settleResponses();
+
+      expect(control.value).toBe('file-id-1');
+      expect(control.errors).toHaveLength(0);
+      expect(shownFile(wrapper)).toBe(shownWhileUploaded);
+    });
+
+    it.each(RESOLVING_TIMINGS)(
+      'a touch reporting the file gone %s clears the field and shows the error',
+      async (timing) => {
+        comms.upload = responder('immediate', nextId);
+        comms.touch = vi.fn(() =>
+          respond(timing, undefined).then(() => {
+            throw new FileGoneError(GONE);
+          }),
+        );
+        const control = new Form.Field<string | null>({ value: null });
+        const wrapper = mountInput({ control, touchInterval: 1_000 });
+        await pickFile(wrapper, file());
+
+        await vi.advanceTimersByTimeAsync(1_000);
+        await settleResponses();
+
+        expect(control.value).toBeNull();
+        expect(control.errors.map((error) => error.detail)).toEqual([GONE]);
+        expect(shownFile(wrapper)).toBe('');
+      },
+    );
   });
 });
