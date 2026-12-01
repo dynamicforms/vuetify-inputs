@@ -1808,6 +1808,106 @@ describe('DfSelect', () => {
       });
     });
 
+    describe('a selection that clears the search text', () => {
+      // answers an empty or short query at once with no choices, the way an application limits its searches
+      const shortQueryFetch = () =>
+        vi.fn(async (query?: any, idValue?: any) => {
+          if (idValue != null) {
+            const ids = Array.isArray(idValue) ? idValue : [idValue];
+            return ALL_CHOICES.filter((choice) => ids.includes(choice.id));
+          }
+          if (!query || query.length < 3) return [];
+          return ALL_CHOICES.filter((choice) => choice.text.includes(query));
+        });
+      const select = async (wrapper: ReturnType<typeof mountSelect>, value: any) => {
+        wrapper.findComponent(VAutocomplete).vm.$emit('update:modelValue', value);
+        await flushPromises();
+      };
+
+      it('shows the chosen choice of a single select', async () => {
+        const onDisplay = vi.fn();
+        const control = new Field<number | null>({ value: null });
+        const wrapper = mountSelect({
+          control,
+          fetchChoices: shortQueryFetch(),
+          'onUpdate:modelValueDisplay': onDisplay,
+        });
+        await flushPromises();
+        await search(wrapper, 'Choice');
+        await flushPromises();
+
+        await select(wrapper, 2);
+
+        expect(control.value).toBe(2);
+        expect(chipTexts(wrapper)).toEqual(['Choice 2']);
+        expect(onDisplay).toHaveBeenLastCalledWith([{ id: 2, text: 'Choice 2' }]);
+      });
+
+      it('shows the choice that replaces the value of a single select', async () => {
+        const control = new Field<number | null>({ value: 1 });
+        const wrapper = mountSelect({ control, fetchChoices: shortQueryFetch() });
+        await flushPromises();
+        await search(wrapper, 'Choice');
+        await flushPromises();
+
+        await select(wrapper, 3);
+
+        expect(control.value).toBe(3);
+        expect(chipTexts(wrapper)).toEqual(['Choice 3']);
+      });
+
+      it('shows every chosen choice of a multiple select', async () => {
+        const control = new Field<number[] | null>({ value: [1] });
+        const wrapper = mountSelect({ control, multiple: true, fetchChoices: shortQueryFetch() });
+        await flushPromises();
+        await search(wrapper, 'Choice');
+        await flushPromises();
+
+        await select(wrapper, [1, 3]);
+
+        expect(control.value).toEqual([1, 3]);
+        expect(chipTexts(wrapper)).toEqual(['Choice 1', 'Choice 3']);
+      });
+
+      it.each([0, 3])(
+        'shows the last choice of a multiple select without allowNull that is kept, with minQueryLength %i',
+        async (minQueryLength) => {
+          const control = new Field<number[] | null>({ value: [1] });
+          const wrapper = mountSelect({
+            control,
+            multiple: true,
+            allowNull: false,
+            minQueryLength,
+            fetchChoices: shortQueryFetch(),
+          });
+          await flushPromises();
+          await search(wrapper, 'Choice');
+          await flushPromises();
+
+          await select(wrapper, []);
+
+          expect(control.value).toEqual([1]);
+          expect(chipTexts(wrapper)).toEqual(['Choice 1']);
+        },
+      );
+
+      it('shows the chosen choice when the fetch for the cleared search text answers after the write', async () => {
+        const { fetchChoices, release } = deferredFetchChoices();
+        const control = new Field<number | null>({ value: null });
+        const wrapper = mountSelect({ control, fetchChoices });
+        await release();
+        await search(wrapper, 'Choice 4');
+        await release();
+
+        await select(wrapper, 4);
+        expect(control.value).toBe(4);
+        await release();
+
+        expect(chipTexts(wrapper)).toEqual(['Choice 4']);
+        expect(itemTitles(wrapper)).toEqual(['Choice 4', 'Choice 1', 'Choice 2', 'Choice 3']);
+      });
+    });
+
     describe('fetchDebounce', () => {
       it('fetches the last query once it has not changed for fetchDebounce', async () => {
         useFakeTimeouts();
@@ -1907,6 +2007,207 @@ describe('DfSelect', () => {
 
         expect(fetchChoices).not.toHaveBeenCalled();
         expect(itemTitles(wrapper)).toEqual([]);
+      });
+    });
+  });
+
+  /**
+   * The user-visible scenarios of a select with fetchChoices under every response timing an application's fetchChoices
+   * can have: answered at once (an already resolved promise), on the next macrotask, after longer than the menu's
+   * transitions, or rejected. The server answers either an empty query with every choice or, the way an application
+   * limits its searches, an empty or short query with no choices.
+   */
+  describe('fetchChoices response timings', () => {
+    const DELAYED_MS = 400;
+    type Timing = 'at once' | 'next macrotask' | 'delayed';
+    type Server = 'every choice' | 'none for a short query';
+
+    function timedFetchChoices(timing: Timing, server: Server) {
+      return vi.fn((query?: any, idValue?: any): Promise<SelectChoice[]> => {
+        let result: SelectChoice[];
+        if (idValue != null) {
+          const ids = Array.isArray(idValue) ? idValue : [idValue];
+          result = ALL_CHOICES.filter((choice) => ids.includes(choice.id));
+        } else if (server === 'none for a short query' && String(query ?? '').length < 3) {
+          result = [];
+        } else {
+          result = ALL_CHOICES.filter((choice) => !query || choice.text.includes(query));
+        }
+        if (timing === 'at once') return Promise.resolve(result);
+        return new Promise((resolve) => {
+          setTimeout(() => resolve(result), timing === 'delayed' ? DELAYED_MS : 0);
+        });
+      });
+    }
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    // lets every fetch answer and the select take it
+    const settle = async () => {
+      await flushPromises();
+      await vi.advanceTimersByTimeAsync(DELAYED_MS);
+      await flushPromises();
+    };
+    const openMenu = async (wrapper: ReturnType<typeof mountSelect>) => {
+      (wrapper.find(SEARCH_INPUT).element as HTMLInputElement).focus();
+      await wrapper.find('.v-field').trigger('mousedown');
+      await settle();
+    };
+    const typeText = async (wrapper: ReturnType<typeof mountSelect>, text: string) => {
+      wrapper.findComponent(VAutocomplete).vm.$emit('update:search', text);
+      await settle();
+    };
+    const optionTexts = () =>
+      Array.from(document.querySelectorAll('.v-overlay-container [role="option"]')).map((el) => el.textContent?.trim());
+    const clickOption = async (text: string) => {
+      const option = Array.from(document.querySelectorAll<HTMLElement>('.v-overlay-container [role="option"]')).find(
+        (el) => el.textContent?.trim() === text,
+      );
+      expect(option, `option ${text}`).toBeDefined();
+      option!.click();
+      await settle();
+    };
+
+    describe.each<[Timing, Server]>([
+      ['at once', 'every choice'],
+      ['at once', 'none for a short query'],
+      ['next macrotask', 'every choice'],
+      ['next macrotask', 'none for a short query'],
+      ['delayed', 'every choice'],
+      ['delayed', 'none for a short query'],
+    ])('answered %s, with %s', (timing, server) => {
+      it('typing filters the options, and a picked option shows its text', async () => {
+        const control = new Field<number | null>({ value: null });
+        const wrapper = mountAttached({ control, fetchChoices: timedFetchChoices(timing, server) });
+        await settle();
+
+        await openMenu(wrapper);
+        await typeText(wrapper, 'Choice 2');
+        expect(optionTexts()).toEqual(['Choice 2']);
+        await clickOption('Choice 2');
+
+        expect(control.value).toBe(2);
+        expect(chipTexts(wrapper)).toEqual(['Choice 2']);
+        wrapper.unmount();
+      });
+
+      it('the reopened menu shows the picked option as selected', async () => {
+        const control = new Field<number | null>({ value: null });
+        const wrapper = mountAttached({ control, fetchChoices: timedFetchChoices(timing, server) });
+        await settle();
+        await openMenu(wrapper);
+        await typeText(wrapper, 'Choice 3');
+        await clickOption('Choice 3');
+        (document.activeElement as HTMLElement | null)?.blur();
+        await settle();
+
+        await openMenu(wrapper);
+
+        const selectedOption = document.querySelector('.v-overlay-container [role="option"][aria-selected="true"]');
+        expect(selectedOption?.textContent?.trim()).toBe('Choice 3');
+        expect(chipTexts(wrapper)).toEqual(['Choice 3']);
+        wrapper.unmount();
+      });
+
+      it('a multiple select shows a chip with the text of every picked option', async () => {
+        const control = new Field<number[] | null>({ value: [] });
+        const wrapper = mountAttached({ control, multiple: true, fetchChoices: timedFetchChoices(timing, server) });
+        await settle();
+
+        await openMenu(wrapper);
+        await typeText(wrapper, 'Choice 1');
+        await clickOption('Choice 1');
+        await typeText(wrapper, 'Choice 4');
+        await clickOption('Choice 4');
+
+        expect(control.value).toEqual([1, 4]);
+        expect(chipTexts(wrapper)).toEqual(['Choice 1', 'Choice 4']);
+        wrapper.unmount();
+      });
+
+      it('a value set from outside shows the text of its choices', async () => {
+        const control = new Field<number[] | null>({ value: null });
+        const wrapper = mountAttached({ control, multiple: true, fetchChoices: timedFetchChoices(timing, server) });
+        await settle();
+
+        control.value = [2, 4];
+        await settle();
+
+        expect(control.value).toEqual([2, 4]);
+        expect(chipTexts(wrapper)).toEqual(['Choice 2', 'Choice 4']);
+        wrapper.unmount();
+      });
+
+      it('the clear button empties a picked value', async () => {
+        const control = new Field<number | null>({ value: null });
+        const wrapper = mountAttached({ control, fetchChoices: timedFetchChoices(timing, server) });
+        await settle();
+        await openMenu(wrapper);
+        await typeText(wrapper, 'Choice 2');
+        await clickOption('Choice 2');
+
+        await wrapper.find('.v-field__clearable .v-icon').trigger('click');
+        await settle();
+
+        expect(control.value).toBeNull();
+        expect(chipTexts(wrapper)).toEqual([]);
+        wrapper.unmount();
+      });
+    });
+
+    describe('rejected', () => {
+      const rejectingFetchChoices = () => vi.fn(() => Promise.reject(new Error('server unavailable')));
+      let consoleError: ReturnType<typeof vi.spyOn>;
+      beforeEach(() => {
+        consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+      });
+      afterEach(() => {
+        consoleError.mockRestore();
+      });
+
+      it('typing shows no options and reports the error', async () => {
+        const control = new Field<number | null>({ value: null });
+        const wrapper = mountAttached({ control, fetchChoices: rejectingFetchChoices() });
+        await settle();
+
+        await openMenu(wrapper);
+        await typeText(wrapper, 'Choice');
+
+        expect(optionTexts()).toEqual([]);
+        expect(consoleError).toHaveBeenCalledWith(new Error('server unavailable'));
+        expect(control.value).toBeNull();
+        wrapper.unmount();
+      });
+
+      it('a value set from outside is kept and shown as its ids', async () => {
+        const control = new Field<number[] | null>({ value: [2] });
+        const wrapper = mountAttached({ control, multiple: true, fetchChoices: rejectingFetchChoices() });
+        await settle();
+
+        control.value = [2, 4];
+        await settle();
+
+        expect(control.value).toEqual([2, 4]);
+        expect(chipTexts(wrapper)).toEqual(['2', '4']);
+        wrapper.unmount();
+      });
+
+      it('the clear button empties the value', async () => {
+        const control = new Field<number | null>({ value: 2 });
+        const wrapper = mountAttached({ control, fetchChoices: rejectingFetchChoices() });
+        await settle();
+
+        await wrapper.find('.v-field__clearable .v-icon').trigger('click');
+        await settle();
+
+        expect(control.value).toBeNull();
+        expect(chipTexts(wrapper)).toEqual([]);
+        wrapper.unmount();
       });
     });
   });

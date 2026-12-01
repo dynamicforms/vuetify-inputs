@@ -154,6 +154,8 @@ test('df-select with loaded choices: two-line options, minimum query text, no da
   const input = demo(page).locator('.v-autocomplete input').first();
   const menu = page.locator('.v-overlay-container .v-overlay--active');
 
+  // the field's loader is shown only while it is in the viewport
+  await input.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await input.fill('Ja');
   // the debounced fetch starts; scan() waits for it to end
   await expect(page.locator('.v-progress-linear--active')).toHaveCount(1, FETCH);
