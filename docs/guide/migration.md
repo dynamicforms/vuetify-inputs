@@ -65,6 +65,16 @@ The application's own `cached-icon`s render at `vue-cached-icon`'s 1em. To keep 
 }
 ```
 
+::: warning Icons with their own em size
+`vue-cached-icon` 3.3 sets `font-size: var(--cached-icon-size)` on the icon's wrapper, and the wrapper is 1em of that
+font size. An em length on the icon itself (e.g. `style="width: 1.5em"`, or a class with `width` or `margin` in em)
+resolves against that font size, so `--cached-icon-size: 1.5em` on `:root` enlarges such an icon 1.5×. Set the
+properties only on the icons without a size of their own: on a class that those icons carry, or on an ancestor that
+holds only them. The 0.16 stylesheet placed every icon .25em below the baseline of the text; an icon that keeps its
+own size at `vue-cached-icon`'s default `--cached-icon-size` of 1em gets the same offset with
+`--cached-icon-descent: .25em` (the descent is in the icon's em).
+:::
+
 A component of the application built on `useInputBase()` that binds `densityClass` on its root element carries
 `df-component` and sizes its icons as the library's components do.
 
