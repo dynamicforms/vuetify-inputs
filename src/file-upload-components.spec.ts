@@ -17,6 +17,7 @@ import {
   ServerError,
   settleResponses,
 } from '@/test-utils/response-timing';
+import { expectVueWarning } from '@/test-utils/vue-warnings';
 
 const GONE = 'The uploaded file is no longer available on the server.';
 
@@ -264,6 +265,8 @@ describe.each([
       await pickFile(wrapper, file());
       await settleResponses();
       const rejections = collectUnhandledRejections();
+      // the clear handler leaves a rejected deletion unhandled, and Vue reports it for the event handler
+      if (isRejecting(timing)) expectVueWarning('Unhandled error during execution of component event handler');
 
       await wrapper.findComponent({ name: 'VField' }).vm.$emit('click:clear');
       expect(control.value).toBeNull();

@@ -4,6 +4,8 @@ import { type Component, createApp, resolveComponent } from 'vue';
 import * as Inputs from './dynamicforms-components';
 import { type DfInputComponentTag, dfInputComponentsByTag } from './dynamicforms-components-by-tag';
 
+import { expectVueWarning } from '@/test-utils/vue-warnings';
+
 /**
  * Every export of this module is a registration name: the plugin installs each one with
  * app.component(name, component). A name Vue cannot reach from its kebab-case tag leaves the
@@ -44,6 +46,7 @@ describe('dynamicforms-components', () => {
 
   // a mis-cased registration name: the tag does not resolve (Vue warns)
   it('reports a tag as unresolved when no registration name reaches it', () => {
+    expectVueWarning('Failed to resolve component: df-input-hint');
     expect(resolveFromTag('df-input-hint', ['DFInputHint'])).toBe('df-input-hint');
   });
 
