@@ -8,8 +8,11 @@ const ICON_SVG =
 const ICON_URLS =
   /^https:\/\/cdn\.jsdelivr\.net\/npm\/(@mdi\/svg|ionicons|@fortawesome\/fontawesome-free)@[^/]+\/.*\.svg$/;
 
-/** Playwright's `test`, with the icon requests of every page answered locally. */
-export const test = base.extend<{ stubIcons: void }>({
+/**
+ * Playwright's `test`, with the icon requests of every page answered locally and the file dialogs of the page
+ * intercepted for the whole test.
+ */
+export const test = base.extend<{ stubIcons: void; interceptFileChoosers: void }>({
   stubIcons: [
     async ({ context }, use) => {
       await context.route(ICON_URLS, (route) =>
@@ -19,6 +22,16 @@ export const test = base.extend<{ stubIcons: void }>({
           body: ICON_SVG,
         }),
       );
+      await use();
+    },
+    { auto: true },
+  ],
+  // Playwright intercepts file dialogs only while the page has a filechooser listener. In Firefox a dialog opened just
+  // after the interception is switched on again can get the native picker, which a headless browser never closes;
+  // the input then opens no further dialog. A listener for the whole test keeps the interception on.
+  interceptFileChoosers: [
+    async ({ page }, use) => {
+      page.on("filechooser", () => {});
       await use();
     },
     { auto: true },
