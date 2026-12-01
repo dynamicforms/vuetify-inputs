@@ -70,9 +70,11 @@ loaded by `fetchChoices` arrive; typing, a click, ArrowDown, ArrowUp or Enter op
 outside a composition, such as one from a virtual keyboard, acts as it does without it.
 
 With the menu closed, Tab and Shift+Tab move the focus to the next or previous element (the clear button, a chip's close
-button, the next field); focusing the input does not open the menu. ArrowDown and ArrowUp open it. The same keys apply
-with `allowTags` and with `fetchChoices`. With `allowTags`, the menu is closed while no option matches the typed
-text; Enter, Tab or leaving the field takes the text as a new value (a multiple select adds it).
+button, the next field); focusing the input does not open the menu. ArrowDown and ArrowUp open it and focus the chosen
+option, else the first (ArrowUp: the last) one, once the menu has opened; arrow keys pressed before then move the focus
+on from that option. The same keys apply with `allowTags` and with `fetchChoices`. With `allowTags`, the menu is closed
+while no option matches the typed text; Enter, Tab or leaving the field takes the text as a new value (a multiple
+select adds it).
 
 ## Props
 

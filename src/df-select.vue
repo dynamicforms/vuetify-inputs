@@ -485,8 +485,54 @@ function onKeydownCapture(event: KeyboardEvent) {
     if (COMPOSITION_KEYS.includes(event.key)) event.stopPropagation();
     return;
   }
-  if (onMenuKey(event, false)) return;
+  if (onArrowKey(event) || onMenuKey(event, false)) return;
   onClosedMenuKey(event);
+}
+
+// An arrow key that opens the menu has Vuetify focus an option once the menu has entered. Arrow keys on the input until
+// then are held and move the focus on from the option it lands on: otherwise the landing takes the focus from the
+// option they moved it to. Held keys go to the input when the focus has not landed in time.
+const LANDING_TIMEOUT = 1000;
+let openingArrow = false;
+let landingPending = false;
+let landingTimer: ReturnType<typeof setTimeout> | null = null;
+let heldArrows: string[] = [];
+
+// Returns whether the key was taken.
+function onArrowKey(event: KeyboardEvent): boolean {
+  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return false;
+  if (event.altKey || event.ctrlKey || event.metaKey || event.target !== searchInput()) return false;
+  if (!selectState()?.menu) {
+    openingArrow = true;
+    setTimeout(() => {
+      openingArrow = false;
+    });
+    return false;
+  }
+  if (!landingPending) return false;
+  event.preventDefault();
+  event.stopPropagation();
+  heldArrows.push(event.key);
+  return true;
+}
+
+function awaitLanding(pending: boolean) {
+  landingPending = pending;
+  heldArrows = [];
+  if (landingTimer !== null) clearTimeout(landingTimer);
+  landingTimer = pending ? setTimeout(releaseArrows, LANDING_TIMEOUT) : null;
+}
+
+// the held arrow keys, on the element that holds the focus
+function releaseArrows() {
+  const keys = heldArrows;
+  awaitLanding(false);
+  if (!keys.length) return;
+  queueMicrotask(() => {
+    keys.forEach((key) => {
+      document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    });
+  });
 }
 
 // a value set from outside the component: its choices are resolved and the select shows it
@@ -573,6 +619,8 @@ function onUpdateMenu(open: boolean) {
   if (open && keptClosed.value) return;
   const opening = open && !menuOpen.value;
   menuOpen.value = open;
+  if (opening) awaitLanding(openingArrow);
+  if (!open) awaitLanding(false);
   if (opening) loadOnOpen();
 }
 
@@ -586,6 +634,7 @@ function loadOnOpen() {
 // the option that holds the focus in the menu, moved there with the arrow keys
 const focusedOption = ref<any>(null);
 function onMenuFocusin(event: FocusEvent) {
+  if (landingPending) releaseArrows();
   const option = event.target instanceof Element ? event.target.closest('.v-list-item') : null;
   focusedOption.value = option ? (optionItems.get(option) ?? null) : null;
 }
@@ -779,6 +828,7 @@ watch(
   },
 );
 onBeforeUnmount(() => {
+  awaitLanding(false);
   resizeObserver?.disconnect();
   cancelDebounce();
 });

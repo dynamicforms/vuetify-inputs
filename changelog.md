@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.17.4] - 2026-12-01
+
+### Fixed
+
+- `df-select`: an arrow key pressed while the menu opens on an arrow key moves the focus on from the option the menu
+  focuses once it has opened (the chosen option, else the first one). The focus moved from the option the key had
+  reached back to that option, and Tab then picked it instead of the option the user saw highlighted.
+
 ## [0.17.3] - 2026-12-01
 
 ### Fixed

@@ -40,10 +40,6 @@ async function clickElsewhere(container: Locator) {
   await container.locator(".v-card-title").first().click({ position: { x: 4, y: 10 } });
 }
 
-async function isFocused(locator: Locator): Promise<boolean> {
-  return locator.evaluate((el) => el === document.activeElement);
-}
-
 // every console warning and error, and every uncaught error, of the page from now on
 function collectWarnings(page: Page): string[] {
   const messages: string[] = [];
@@ -842,6 +838,28 @@ test.describe("keys while the menu is open", () => {
       await expect.poll(() => countryValue(page)).toBe("si");
     });
 
+    test("an arrow key pressed while the menu opens moves the focus on from the chosen option", async ({
+      page,
+    }) => {
+      await openSelectPage(page);
+      const select = countrySelect(page);
+      const input = textInput(select);
+
+      // the second key comes before the menu has finished opening
+      await input.focus();
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("ArrowDown");
+      const chosen = Number(await option(page, "Slovenia").getAttribute("aria-posinset"));
+      const next = menu(page).locator(`[aria-posinset="${chosen + 1}"]`);
+      await expect(next).toBeFocused();
+      await page.waitForTimeout(500);
+      await expect(next).toBeFocused();
+      const name = ((await next.textContent()) ?? "").trim();
+      await page.keyboard.press("Tab");
+      await expectClosedPastField(page, select, afterCountry(page));
+      await expect(chips(select)).toHaveText([name]);
+    });
+
     test("Tab without a highlighted option closes the menu, keeps the value and leaves the field", async ({
       page,
     }) => {
@@ -1213,17 +1231,39 @@ test.describe("keys while the menu is open", () => {
 
       // an option that is not chosen, focused with the arrows
       await input.focus();
+      // the menu opens on the first chosen option
       await page.keyboard.press("ArrowDown");
-      await expect(menu(page)).toBeVisible();
+      await expect(option(page, "Banana")).toBeFocused();
+      await page.keyboard.press("ArrowDown");
+      await expect(option(page, "Cherry")).toBeFocused();
+      await page.keyboard.press("ArrowDown");
       const durian = option(page, "Durian");
-      for (let i = 0; i < 6 && !(await isFocused(durian)); i += 1) {
-        await page.keyboard.press("ArrowDown");
-      }
       await expect(durian).toBeFocused();
       await expect(durian).toHaveAttribute("aria-selected", "false");
       await page.keyboard.press("Tab");
       await expectClosedPastField(page, select);
       await expect(chips(select)).toHaveText(["Banana", "Cherry", "Durian"]);
+      await expect(fruitValue(page)).toContainText("durian");
+    });
+
+    test("an arrow key pressed while the menu opens moves the focus on from the chosen option, and Tab adds it", async ({
+      page,
+    }) => {
+      await openSelectPage(page);
+      const select = fruitSelect(page);
+      const input = textInput(select);
+
+      // the second key comes before the menu has finished opening
+      await input.focus();
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("ArrowDown");
+      const durian = option(page, "Durian");
+      await expect(durian).toBeFocused();
+      await page.waitForTimeout(500);
+      await expect(durian).toBeFocused();
+      await page.keyboard.press("Tab");
+      await expectClosedPastField(page, select);
+      await expect(chips(select)).toHaveText(["Cherry", "Durian"]);
       await expect(fruitValue(page)).toContainText("durian");
     });
 
