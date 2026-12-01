@@ -12,6 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `df-select`: an arrow key pressed while the menu opens on an arrow key moves the focus on from the option the menu
   focuses once it has opened (the chosen option, else the first or last one). The focus moved from the option the key
   had reached back to that option, and Tab then picked it instead of the option the user saw highlighted.
+- `df-select`: Tab or Enter pressed while the menu opens on an arrow key acts on the option the arrow keys reach (the
+  option the menu focuses once it has opened, moved on by each further arrow key), also in the animation frames before
+  the menu shows, when its options take no focus. Tab or Enter then acted on no option: the value stayed and Enter left
+  the menu open. Without a chosen option, an arrow key pressed while the menu faded in reached the first option instead
+  of the second.
 - `df-select`: text typed while the menu opens on an arrow key keeps the focus in the input. Once the menu had opened,
   the focus moved to an option.
 

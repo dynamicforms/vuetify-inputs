@@ -490,11 +490,16 @@ function onKeydownCapture(event: KeyboardEvent) {
 }
 
 // An arrow key that opens the menu has Vuetify focus an option once the menu has entered (the landing). Arrow keys on
-// the input until then are held and move the focus on from the option it lands on. Tab or Enter until then first sends
-// the held arrow keys and acts on the option they reach; another key drops them. After any other key the focus returns
-// from the landing to the element the user's keys left it on, e.g. the input while the user types.
-let openingArrow = false;
+// the input until then are held and move the focus on from the option it lands on. Tab or Enter until then acts on the
+// option the held arrow keys reach from the landing, found in the select's items: the menu takes no focus before it
+// shows. Another key drops them. After any other key the focus returns from the landing to the element the user's keys
+// left it on, e.g. the input while the user types.
+// the step of the arrow key that opens the menu, until the next task: 1 for ArrowDown, -1 for ArrowUp
+let openingStep = 0;
 let landingPending = false;
+let landingStep = 0;
+// the option the landing focuses instead of Vuetify's: the option toggled with Enter before the landing
+let landingTarget: { value: any } | null = null;
 let heldArrows: string[] = [];
 // set by a key other than a held arrow key while the landing is pending
 let keysAfterOpening = false;
@@ -502,24 +507,22 @@ let userFocus: Element | null = null;
 
 const MODIFIER_KEYS = ['Shift', 'Control', 'Alt', 'Meta', 'AltGraph', 'CapsLock'];
 
-function awaitLanding(pending: boolean) {
-  landingPending = pending;
+function awaitLanding(step: number) {
+  landingPending = step !== 0;
+  landingStep = step;
+  landingTarget = null;
   heldArrows = [];
   keysAfterOpening = false;
   userFocus = null;
-}
-
-function dispatchKey(target: Element | null, key: string, init: KeyboardEventInit = {}): KeyboardEvent {
-  const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
-  target?.dispatchEvent(event);
-  return event;
 }
 
 // the held arrow keys, on the element that holds the focus
 function releaseArrows() {
   const keys = heldArrows;
   heldArrows = [];
-  keys.forEach((key) => dispatchKey(document.activeElement, key));
+  keys.forEach((key) =>
+    document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })),
+  );
 }
 
 // Records where the user's key has left the focus, once the key's handlers have run.
@@ -542,20 +545,65 @@ function onKeyBeforeLanding(event: KeyboardEvent, fromMenu: boolean): boolean {
   }
   trackUserFocus();
   if (keysAfterOpening) return false;
-  keysAfterOpening = true;
-  if (!heldArrows.length) return false;
-  if (!onInput || !(event.key === 'Tab' || event.key === 'Enter')) {
+  const confirms = (event.key === 'Tab' || event.key === 'Enter') && !event.shiftKey;
+  const state = selectState();
+  const item =
+    onInput && confirms && state?.menu && !event.altKey && !event.ctrlKey && !event.metaKey ? reachedItem(state) : null;
+  if (!state || !item) {
+    keysAfterOpening = true;
     heldArrows = [];
     return false;
   }
-  releaseArrows();
-  const focused = document.activeElement;
-  if (!focused || !menuContent?.contains(focused)) return false;
-  // the key acts on the option the held arrow keys have reached; the browser moves the focus on from the input on Tab
   event.stopPropagation();
-  const forwarded = dispatchKey(focused, event.key, { shiftKey: event.shiftKey });
-  if (forwarded.defaultPrevented) event.preventDefault();
+  if (event.key === 'Tab') {
+    if (!isChosen(item)) state.select(item, true);
+    state.search = '';
+    tabOnFromInput(event, state);
+  } else if (multiple.value) {
+    event.preventDefault();
+    state.select(item, !isChosen(item));
+    state.search = '';
+    // the landing focuses the toggled option; arrow keys pressed until then move on from it
+    heldArrows = [];
+    landingTarget = { value: item.value };
+  } else {
+    event.preventDefault();
+    if (!isChosen(item)) state.select(item, true);
+    state.search = '';
+    closeMenu(state);
+  }
   return true;
+}
+
+// the index of the first option from `from` on in the direction of `step` that takes the focus, past the list's ends
+function navigableIndex(items: any[], from: number, step: number): number {
+  for (let offset = 0; offset < items.length; offset += 1) {
+    const index = (((from + offset * step) % items.length) + items.length) % items.length;
+    const item = items[index];
+    if (item && item.type !== 'divider' && item.type !== 'subheader' && !item.props?.disabled) return index;
+  }
+  return -1;
+}
+
+/**
+ * The option the held arrow keys reach from the landing, as Vuetify's keyboard model has it once the menu shows: the
+ * landing focuses the first chosen option while no text is typed, else the first option (ArrowDown) or the last one
+ * (ArrowUp); each arrow key moves to the next option that takes the focus, past the list's ends. Null without options.
+ */
+function reachedItem(state: SelectState): any {
+  const items = state.filteredItems;
+  const target = landingTarget;
+  let index = target ? items.findIndex((item) => item.value === target.value) : -1;
+  if (index < 0) {
+    const chosen = state.isPristine ? items.findIndex((item) => isChosen(item)) : -1;
+    index = chosen >= 0 ? chosen : navigableIndex(items, landingStep > 0 ? 0 : items.length - 1, landingStep);
+  }
+  if (index < 0) return null;
+  heldArrows.forEach((key) => {
+    const step = key === 'ArrowDown' ? 1 : -1;
+    index = navigableIndex(items, index + step, step);
+  });
+  return items[index] ?? null;
 }
 
 // once the menu has entered, after Vuetify's landing
@@ -564,10 +612,17 @@ function onMenuAfterEnter() {
   const held = heldArrows;
   const keys = keysAfterOpening;
   const focus = userFocus;
-  awaitLanding(false);
+  const target = landingTarget;
+  awaitLanding(0);
   if (keys) {
     if (focus instanceof HTMLElement && focus.isConnected && focus !== document.activeElement) focus.focus();
     return;
+  }
+  if (target) {
+    const option = Array.from(menuContent?.querySelectorAll('.v-list-item') ?? []).find(
+      (el) => optionItems.get(el)?.value === target.value,
+    );
+    if (option instanceof HTMLElement) option.focus();
   }
   heldArrows = held;
   releaseArrows();
@@ -657,8 +712,8 @@ function onUpdateMenu(open: boolean) {
   if (open && keptClosed.value) return;
   const opening = open && !menuOpen.value;
   menuOpen.value = open;
-  if (opening) awaitLanding(openingArrow);
-  if (!open) awaitLanding(false);
+  if (opening) awaitLanding(openingStep);
+  if (!open) awaitLanding(0);
   if (opening) loadOnOpen();
 }
 
@@ -759,6 +814,18 @@ function closeOnTab(state: SelectState) {
   state.menu = false;
 }
 
+// A Tab that has picked its option goes on from the input. Neither the menu nor the select sees it: the select would
+// pick its first match of the typed text. The page does (a dialog's focus trap).
+function tabOnFromInput(event: KeyboardEvent, state: SelectState) {
+  event.stopPropagation();
+  searchInput()?.focus();
+  closeOnTab(state);
+  const root: Element | undefined = dfSelectRef.value?.$el;
+  const relayed = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+  root?.parentElement?.dispatchEvent(relayed);
+  if (relayed.defaultPrevented) event.preventDefault();
+}
+
 /**
  * Tab, Shift+Tab, Enter and Escape while the menu is open, from the input or from an option. Tab picks the highlighted
  * option (a multiple select only adds it) and closes the menu; the browser moves the focus on from the input.
@@ -790,15 +857,7 @@ function onMenuKey(event: KeyboardEvent, fromMenu: boolean): boolean {
       closeOnTab(state);
       return true;
     }
-    // From an option the Tab goes on from the input. Neither the menu nor the select sees it: the select would pick its
-    // first match of the typed text. The page does (a dialog's focus trap).
-    event.stopPropagation();
-    searchInput()?.focus();
-    closeOnTab(state);
-    const root: Element | undefined = dfSelectRef.value?.$el;
-    const relayed = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
-    root?.parentElement?.dispatchEvent(relayed);
-    if (relayed.defaultPrevented) event.preventDefault();
+    tabOnFromInput(event, state);
     return true;
   }
   if (event.key !== 'Enter' || event.shiftKey) return false;
@@ -830,9 +889,9 @@ function onClosedMenuKey(event: KeyboardEvent) {
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Enter') keptClosed.value = false;
   if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && !event.altKey && !event.ctrlKey && !event.metaKey) {
     // the menu opens on this key, and Vuetify lands the focus in it once it has entered
-    openingArrow = true;
+    openingStep = event.key === 'ArrowDown' ? 1 : -1;
     setTimeout(() => {
-      openingArrow = false;
+      openingStep = 0;
     });
   }
 }
@@ -873,7 +932,7 @@ watch(
   },
 );
 onBeforeUnmount(() => {
-  awaitLanding(false);
+  awaitLanding(0);
   resizeObserver?.disconnect();
   cancelDebounce();
 });

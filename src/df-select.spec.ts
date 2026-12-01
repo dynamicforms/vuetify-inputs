@@ -1176,20 +1176,27 @@ describe('DfSelect', () => {
 
   /**
    * An arrow key that opens the menu has Vuetify focus an option once the menu has entered (the landing). The menu's
-   * transition runs here: it enters after two animation frames, which the tests run with runFrames().
+   * transition runs here: it enters after two animation frames, which the tests run with runFrames(). Until then the
+   * menu is hidden, and, as in a browser, its options take no focus.
    */
   describe('keys pressed while the menu opens on an arrow key', () => {
     let frames: FrameRequestCallback[];
     const scrollIntoView = Element.prototype.scrollIntoView;
+    const focus = HTMLElement.prototype.focus;
     beforeEach(() => {
       frames = [];
       vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback));
       // jsdom has no layout; Vuetify's list scrolls a focused option into view
       Element.prototype.scrollIntoView = () => {};
+      HTMLElement.prototype.focus = function focusShown(this: HTMLElement, options?: FocusOptions) {
+        if (this.closest('[style*="visibility: hidden"]')) return;
+        focus.call(this, options);
+      };
     });
     afterEach(() => {
       vi.unstubAllGlobals();
       Element.prototype.scrollIntoView = scrollIntoView;
+      HTMLElement.prototype.focus = focus;
     });
 
     // runs the pending animation frames, and the frames they request, until none is left: the menu enters
@@ -1305,6 +1312,62 @@ describe('DfSelect', () => {
       expect(document.activeElement).toBe(input(wrapper));
     });
 
+    it.each([
+      ['Enter', false],
+      ['Tab', false],
+      ['Enter', true],
+      ['Tab', true],
+    ])('%s right after the opening arrow key acts on the option it lands on (multiple: %s)', async (key, multiple) => {
+      const control = new Field<any>({ value: multiple ? [3] : 3 });
+      const wrapper = mountOpening({ control, choices: ALL_CHOICES, multiple });
+      await flushPromises();
+
+      await openWithArrow(wrapper);
+      await press(input(wrapper), key);
+      // Enter toggles the chosen option of a multiple select off, as it does once the menu shows
+      expect(control.value).toEqual(multiple ? (key === 'Enter' ? [] : [3]) : 3);
+      await runFrames();
+      expect(expanded(wrapper)).toBe(multiple && key === 'Enter' ? 'true' : 'false');
+      if (multiple && key === 'Enter') expect(focusedText()).toBe('Choice 3');
+    });
+
+    it('without a chosen option, ArrowUp lands on the last option; held arrows go on past the list ends', async () => {
+      const control = new Field<number | null>({ value: null });
+      const wrapper = mountOpening({ control, choices: ALL_CHOICES });
+      await flushPromises();
+
+      input(wrapper).focus();
+      await press(input(wrapper), 'ArrowUp');
+      await press(input(wrapper), 'ArrowUp');
+      await press(input(wrapper), 'Enter');
+      expect(control.value).toBe(3);
+
+      await press(input(wrapper), 'ArrowDown');
+      await press(input(wrapper), 'ArrowDown');
+      await press(input(wrapper), 'ArrowDown');
+      await press(input(wrapper), 'Enter');
+      // the chosen option 3, then 4, then past the end to 1
+      expect(control.value).toBe(1);
+      await runFrames();
+    });
+
+    it('arrow keys after an Enter in a multiple select move on from the option it toggled', async () => {
+      const control = new Field<number[]>({ value: [1] });
+      const wrapper = mountOpening({ control, choices: ALL_CHOICES, multiple: true });
+      await flushPromises();
+
+      await openWithArrow(wrapper);
+      await press(input(wrapper), 'ArrowDown');
+      await press(input(wrapper), 'Enter');
+      await press(input(wrapper), 'ArrowDown');
+      await press(input(wrapper), 'Enter');
+      expect(control.value).toEqual([1, 2, 3]);
+      const sent = recordSentKeys();
+      await press(input(wrapper), 'ArrowDown');
+      await runFrames();
+      expect(sent).toEqual([{ key: 'ArrowDown', on: 'Choice 3' }]);
+    });
+
     it('Enter in a multiple select keeps the focus on the option it toggled once the menu has entered', async () => {
       const control = new Field<number[]>({ value: [1] });
       const wrapper = mountOpening({ control, choices: ALL_CHOICES, multiple: true });
@@ -1384,6 +1447,8 @@ describe('DfSelect', () => {
       const wrapper = mountOpening({ control, choices: ALL_CHOICES });
       await flushPromises();
 
+      // the option takes the focus while the menu is hidden: the arrow key acts at once
+      HTMLElement.prototype.focus = focus;
       input(wrapper).focus();
       await wrapper.find('.v-field').trigger('mousedown');
       await flushPromises();
