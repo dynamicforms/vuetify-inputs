@@ -344,6 +344,9 @@ const loading = computed(() => searching.value > 0 || resolvingValue.value > 0);
 // a query fetch waiting for fetchDebounce
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 const debouncePending = ref(false);
+// Set from the moment a query fetch's choices are taken until the next tick. Vuetify opens the menu of a focused field
+// when choices arrive for an empty menu; that opening loads nothing again.
+let justLoaded = false;
 
 function fetchesChoices(): boolean {
   return !choices.value && propsWithDefaults.fetchChoices !== undefined;
@@ -573,10 +576,10 @@ function onUpdateMenu(open: boolean) {
   if (opening) loadOnOpen();
 }
 
-// An opening menu loads the choices for the search text again, unless they are being fetched or wait for
-// fetchDebounce: the loaded choices may be the value's choices only, or out of date.
+// An opening menu loads the choices for the search text again, unless they are being fetched, wait for fetchDebounce or
+// have just been loaded: the loaded choices may be the value's choices only, or out of date.
 function loadOnOpen() {
-  if (!fetchesChoices() || searching.value > 0 || debouncePending.value) return;
+  if (!fetchesChoices() || searching.value > 0 || debouncePending.value || justLoaded) return;
   queryOptions(searchText.value, undefined, true);
 }
 
@@ -948,6 +951,10 @@ async function fetchQuery(queryValue: any, idValue: any, chosenOnly = false): Pr
     const missing = uncoveredIds(newChoices, currentValue());
     const selectedChoices = getSelectedChoices(loadedChoices.value, missing);
     setLoaded(unionBy([...selectedChoices, ...newChoices], 'id'));
+    justLoaded = true;
+    nextTick(() => {
+      justLoaded = false;
+    });
   } catch (error) {
     // a failed fetch leaves the choices as they are; a rejection out of here would be unhandled
     console.error(error);

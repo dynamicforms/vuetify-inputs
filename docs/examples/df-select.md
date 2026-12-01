@@ -142,8 +142,8 @@ When using the `fetchChoices` prop instead of static `choices`, the component:
    [Server-side rendering](/guide/ssr))
 2. Calls the function when the user types in the search field
 3. Calls the function for the search text whenever the menu opens, unless a call for the search text is in flight or
-   waits for `fetchDebounce`: the menu shows the current choices, also after the setup call loaded only the choices of
-   the value
+   waits for `fetchDebounce`, or the menu opens because the choices of such a call arrived for a focused field: the
+   menu shows the current choices, also after the setup call loaded only the choices of the value
 4. Uses the search text as the query parameter
 5. Uses the ids of the value that no loaded choice covers as the idValue parameter - an array when `multiple` is set,
    a single id otherwise. This happens while the component is being set up and whenever the value changes from

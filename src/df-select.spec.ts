@@ -1636,6 +1636,21 @@ describe('DfSelect', () => {
         wrapper.unmount();
       });
 
+      it('loads nothing again when the arriving choices open the menu of a focused field', async () => {
+        const { fetchChoices, release } = deferredFetchChoices();
+        const wrapper = mountAttached({ control: new Field({ value: [] }), fetchChoices, multiple: true });
+        const input = wrapper.find(SEARCH_INPUT).element as HTMLInputElement;
+        input.focus();
+        await flushPromises();
+        expect(input.getAttribute('aria-expanded')).toBe('false');
+
+        await release();
+        expect(input.getAttribute('aria-expanded')).toBe('true');
+        expect(optionTexts()).toEqual(['Choice 1', 'Choice 2', 'Choice 3']);
+        expect(fetchChoices).toHaveBeenCalledOnce();
+        wrapper.unmount();
+      });
+
       it('fetches nothing for an empty search text shorter than minQueryLength', async () => {
         const fetchChoices = vi.fn(async () => ALL_CHOICES);
         const control = new Field({ value: [] });
