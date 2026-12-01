@@ -1,5 +1,5 @@
 import { flushPromises } from '@vue/test-utils';
-import { vi } from 'vitest';
+import { onTestFinished, vi } from 'vitest';
 
 /**
  * When an app callback or a server answers: at once (an already settled promise), on the next macrotask, after
@@ -17,6 +17,8 @@ export const RESPONSE_TIMINGS: ResponseTiming[] = [...RESOLVING_TIMINGS, ...REJE
 export const DELAYED_MS = 1500;
 
 export const isRejecting = (timing: ResponseTiming) => REJECTING_TIMINGS.includes(timing);
+/** whether the answer arrives on a later task: under fake timers, only once the test advances them */
+export const answersOnLaterTask = (timing: ResponseTiming) => timing !== 'immediate' && timing !== 'rejected';
 
 /** an error a server answers with */
 export class ServerError extends Error {
@@ -60,7 +62,8 @@ export async function settleResponses() {
 
 /**
  * Collects the promise rejections nobody handles until `stop()` is called, instead of failing the test run with them.
- * Returns the reasons collected so far from `stop()`.
+ * Returns the reasons collected so far from `stop()`. The listeners it replaced are back after the first `stop()`, or
+ * once the test finishes, also a failed one.
  */
 export function collectUnhandledRejections() {
   const reasons: unknown[] = [];
@@ -68,13 +71,20 @@ export function collectUnhandledRejections() {
   const previous = process.listeners('unhandledRejection');
   process.removeAllListeners('unhandledRejection');
   process.on('unhandledRejection', own);
+  let stopped = false;
+  function restore() {
+    if (stopped) return;
+    stopped = true;
+    process.off('unhandledRejection', own);
+    previous.forEach((listener) => process.on('unhandledRejection', listener as (...args: any[]) => void));
+  }
+  onTestFinished(restore);
   return {
     reasons,
     async stop() {
       // a rejection is reported as unhandled once the microtasks after it ran
-      await new Promise((resolve) => realSetImmediate(resolve));
-      process.off('unhandledRejection', own);
-      previous.forEach((listener) => process.on('unhandledRejection', listener as (...args: any[]) => void));
+      if (!stopped) await new Promise((resolve) => realSetImmediate(resolve));
+      restore();
       return reasons;
     },
   };

@@ -11,6 +11,7 @@ import DfActions from '@/df-actions.vue';
 import { DfActionsProps } from '@/dynamicforms-component-props';
 import { Action, HtmlString } from '@/helpers';
 import {
+  answersOnLaterTask,
   collectUnhandledRejections,
   isRejecting,
   responder,
@@ -424,7 +425,7 @@ describe('DfActions', () => {
           const rejections = collectUnhandledRejections();
 
           await button.trigger('click');
-          if (timing === 'delayed' || timing === 'rejected later') {
+          if (answersOnLaterTask(timing)) {
             expect(button.attributes('disabled')).toBeDefined();
             if (simple) expect(button.attributes('aria-busy')).toBe('true');
             else expect(wrapper.find('.v-btn--loading').exists()).toBe(true);
