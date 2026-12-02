@@ -20,7 +20,7 @@
           :multiple="false"
           :style="loading ? 'visibility: hidden' : ''"
           :clearable="false"
-          v-bind="{ ...fileInputAria(slotProps.props), ...passthroughAttrs }"
+          v-bind="{ ...fileInputAria(slotProps.props), ...withoutAutofocus(passthroughAttrs) }"
           prepend-icon=""
           @update:model-value="handleFileChange"
           @focus="slotProps.focus()"
@@ -52,6 +52,7 @@ import { CachedIcon } from 'vue-cached-icon';
 
 import { DfFileProps } from './dynamicforms-component-props';
 import { BaseEmits, defaultBaseProps, InputBase, type InputBaseControlProps, translate, useInputBase } from './helpers';
+import { isAutofocusRequested, useAutofocus, withoutAutofocus } from './helpers/autofocus';
 import { controlAria } from './helpers/control-aria';
 import UploadProgress from './helpers/upload-progress.vue';
 import { useFileUpload } from './helpers/use-file-upload';
@@ -62,6 +63,7 @@ interface Emits extends BaseEmits {}
 const emits = defineEmits<Emits>();
 
 const { density, densityClass, touched, value, vuetifyBindings } = useInputBase(props, emits);
+useAutofocus(() => isAutofocusRequested(props.passthroughAttrs));
 const t = translate;
 
 const { currentFile, progress, loading, upload, clear } = useFileUpload({

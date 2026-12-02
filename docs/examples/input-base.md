@@ -215,6 +215,9 @@ The hint is persistent by default; with this override it is shown only while the
 them binds `passthroughAttrs` on the control it renders inside `InputBase`: the file input, the editor, and - in the
 case of `df-date-time` - both the date and the time text field.
 
+`df-input`, `df-text-area`, `df-select`, `df-color`, `df-date-time`, `df-file` and `df-checkbox` do not pass `autofocus`
+on: they focus their input once mounted, or once the dialog they are in has opened, unless another field has the focus.
+
 ## Label
 
 A label is content in any of the four forms - a string, an `MdString`, an `HtmlString` or a `SimpleComponentDef`

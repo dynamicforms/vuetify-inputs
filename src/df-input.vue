@@ -29,6 +29,7 @@ import { useLocale } from 'vuetify';
 
 import { DfInputProps } from './dynamicforms-component-props';
 import { BaseEmits, defaultBaseProps, DfInputHint, DfLabel, useInputBase } from './helpers';
+import { isAutofocusRequested, useAutofocus, withoutAutofocus } from './helpers/autofocus';
 import { normalizeDecimalSeparators } from './helpers/decimal-separator';
 import { useSettings } from './helpers/use-settings';
 
@@ -47,6 +48,7 @@ interface Emits extends BaseEmits {}
 const emits = defineEmits<Emits>();
 
 const { densityClass, isRendered, touched, value, visibilityClass, vuetifyBindings } = useInputBase(props, emits);
+useAutofocus(() => isAutofocusRequested(props.passthroughAttrs));
 const { inputType, max, min, precision, step } = toRefs(props);
 const settings = useSettings();
 const { decimalSeparator: localeDecimalSeparator } = useLocale();
@@ -56,11 +58,12 @@ const isNumber = computed(() => inputType.value === 'number');
 const numberInputDefaults: Record<string, unknown> = { density: 'compact', controlVariant: 'stacked' };
 // the bindings of the field component the input type renders
 const fieldBindings = computed((): Record<string, unknown> => {
-  if (!isNumber.value) return { modelValue: value.value, type: inputType.value, ...vuetifyBindings.value };
+  const bindings = withoutAutofocus(vuetifyBindings.value);
+  if (!isNumber.value) return { modelValue: value.value, type: inputType.value, ...bindings };
   return {
     modelValue: value.value,
     ...numberInputDefaults,
-    ...vuetifyBindings.value,
+    ...bindings,
     min: unref(min),
     max: unref(max),
     precision: unref(precision),
