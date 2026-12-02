@@ -6,7 +6,7 @@
     :class="[densityClass, visibilityClass]"
     :clearable="offersClear"
     type="text"
-    v-bind="{ ...vuetifyBindings, ...dialogPopupAria(hasPopup, dropdownShown, popupId) }"
+    v-bind="{ ...withoutAutofocus(vuetifyBindings), ...dialogPopupAria(hasPopup, dropdownShown, popupId) }"
     @blur="commitTyped"
     @keydown.enter="commitTyped"
   >
@@ -84,6 +84,7 @@ import { computed, ref, useId, watch } from 'vue';
 
 import { DfColorProps } from './dynamicforms-component-props';
 import { BaseEmits, defaultBaseProps, DfInputHint, DfLabel, useInputBase } from './helpers';
+import { isAutofocusRequested, useAutofocus, withoutAutofocus } from './helpers/autofocus';
 import { useClientRendered } from './helpers/client-rendered';
 import ConfirmActions from './helpers/confirm-actions.vue';
 import DfClearButton from './helpers/df-clear-button.vue';
@@ -147,6 +148,7 @@ const { densityClass, isRendered, touched, value, visibilityClass, vuetifyBindin
   emits,
   hexColorErrors,
 );
+useAutofocus(() => isAutofocusRequested(props.passthroughAttrs));
 const offersClear = computed(() => props.allowNull && !vuetifyBindings.value.readonly);
 const dropdownShown = ref(false);
 // the field is the combobox that opens the picker

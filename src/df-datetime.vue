@@ -40,7 +40,7 @@
           :readonly="vuetifyBindings.readonly"
           :disabled="vuetifyBindings.disabled"
           :name="partName(part.which)"
-          v-bind="{ ...partAttrs(part.which, slotProps.props), ...passthroughAttrs }"
+          v-bind="{ ...partAttrs(part.which, slotProps.props), ...withoutAutofocus(passthroughAttrs) }"
           :placeholder="index === 0 ? vuetifyBindings.placeholder : undefined"
           @update:model-value="closeMenu(part.which)"
           @click="dropdown = part.which"
@@ -141,6 +141,7 @@ import {
   translate,
   useInputBase,
 } from './helpers';
+import { isAutofocusRequested, useAutofocus, withoutAutofocus } from './helpers/autofocus';
 import { useClientRendered } from './helpers/client-rendered';
 import ConfirmActions from './helpers/confirm-actions.vue';
 import { controlAria } from './helpers/control-aria';
@@ -184,6 +185,7 @@ const { density, densityClass, shownErrors, touched, value, vuetifyBindings } = 
   emits,
   inputErrors,
 );
+useAutofocus(() => isAutofocusRequested(props.passthroughAttrs));
 const t = translate;
 // without a control, input-base shows the errors it is given; a bound control holds them in its own errors
 const shownInputErrors = computed(() => [...(props.errors ?? []), ...inputErrors()]);

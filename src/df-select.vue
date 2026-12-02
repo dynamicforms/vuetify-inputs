@@ -3,7 +3,7 @@
     v-if="isRendered && !clientRendered"
     :class="[densityClass, visibilityClass]"
     :model-value="chosenText"
-    v-bind="{ ...vuetifyBindings, ...inputAttrs(0) }"
+    v-bind="{ ...withoutAutofocus(vuetifyBindings), ...inputAttrs(0) }"
     readonly
   >
     <template #label="labelData"><df-label :data="labelData" /></template>
@@ -31,7 +31,7 @@
     :menu-props="menuProps"
     :list-props="listProps"
     :search="autocompleteSearch"
-    v-bind="{ ...vuetifyBindings, ...inputAttrs(chipCount()) }"
+    v-bind="{ ...withoutAutofocus(vuetifyBindings), ...inputAttrs(chipCount()) }"
     @update:search="onSearch"
     @update:menu="onUpdateMenu"
     @update:model-value="onSelect"
@@ -160,6 +160,7 @@ import {
   translate,
   useInputBase,
 } from './helpers';
+import { isAutofocusRequested, useAutofocus, withoutAutofocus } from './helpers/autofocus';
 import { clearControlProps } from './helpers/clear-control';
 import { useClientRendered } from './helpers/client-rendered';
 import DfClearButton from './helpers/df-clear-button.vue';
@@ -237,6 +238,7 @@ const {
   visibilityClass,
   vuetifyBindings,
 } = useInputBase(propsWithDefaults, emits);
+useAutofocus(() => isAutofocusRequested(propsWithDefaults.passthroughAttrs));
 
 // on the server and until it renders in the browser, the select is a text field holding the chosen choices' text:
 // Vuetify's autocomplete keeps its menu in memory after a server render
