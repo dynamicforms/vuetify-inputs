@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.17.4] - 2026-12-01
+
+### Fixed
+
+- `df-select`: keys pressed while the menu opens (arrow keys, Home, End, Tab, Enter) act as they do once it has opened;
+  the focus no longer jumps back to the chosen option after two quick arrow keys.
+
 ## [0.17.3] - 2026-12-01
 
 ### Fixed

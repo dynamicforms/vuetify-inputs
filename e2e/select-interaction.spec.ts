@@ -40,10 +40,6 @@ async function clickElsewhere(container: Locator) {
   await container.locator(".v-card-title").first().click({ position: { x: 4, y: 10 } });
 }
 
-async function isFocused(locator: Locator): Promise<boolean> {
-  return locator.evaluate((el) => el === document.activeElement);
-}
-
 // every console warning and error, and every uncaught error, of the page from now on
 function collectWarnings(page: Page): string[] {
   const messages: string[] = [];
@@ -842,6 +838,71 @@ test.describe("keys while the menu is open", () => {
       await expect.poll(() => countryValue(page)).toBe("si");
     });
 
+    test("Enter pressed right after two arrow keys picks the option after the chosen one", async ({
+      page,
+    }) => {
+      await openSelectPage(page);
+      const select = countrySelect(page);
+      const input = textInput(select);
+
+      // the option after the chosen one
+      await select.locator(".v-field").click();
+      const chosen = Number(await option(page, "Slovenia").getAttribute("aria-posinset"));
+      const name = ((await menu(page).locator(`[aria-posinset="${chosen + 1}"]`).textContent()) ?? "").trim();
+      await page.keyboard.press("Escape");
+      await expect(menu(page)).toHaveCount(0);
+
+      // the keys come before the menu has finished opening
+      await input.focus();
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("Enter");
+      await expect(chips(select)).toHaveText([name]);
+      await expect(input).toBeFocused();
+      await expect(input).toHaveAttribute("aria-expanded", "false");
+    });
+
+    test("text typed while the menu opens on ArrowDown keeps the focus in the input", async ({
+      page,
+    }) => {
+      await openSelectPage(page);
+      const select = countrySelect(page);
+      const input = textInput(select);
+
+      await input.focus();
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.type("aus");
+      await expect(option(page, "Australia")).toBeVisible();
+      await page.waitForTimeout(500);
+      await expect(input).toBeFocused();
+      await expect(input).toHaveValue("aus");
+      await page.keyboard.type("t");
+      await expect(input).toHaveValue("aust");
+      await expect.poll(() => countryValue(page)).toBe("si");
+    });
+
+    test("an arrow key pressed while the menu opens moves the focus on from the chosen option", async ({
+      page,
+    }) => {
+      await openSelectPage(page);
+      const select = countrySelect(page);
+      const input = textInput(select);
+
+      // the second key comes before the menu has finished opening
+      await input.focus();
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("ArrowDown");
+      const chosen = Number(await option(page, "Slovenia").getAttribute("aria-posinset"));
+      const next = menu(page).locator(`[aria-posinset="${chosen + 1}"]`);
+      await expect(next).toBeFocused();
+      await page.waitForTimeout(500);
+      await expect(next).toBeFocused();
+      const name = ((await next.textContent()) ?? "").trim();
+      await page.keyboard.press("Tab");
+      await expectClosedPastField(page, select, afterCountry(page));
+      await expect(chips(select)).toHaveText([name]);
+    });
+
     test("Tab without a highlighted option closes the menu, keeps the value and leaves the field", async ({
       page,
     }) => {
@@ -1213,17 +1274,39 @@ test.describe("keys while the menu is open", () => {
 
       // an option that is not chosen, focused with the arrows
       await input.focus();
+      // the menu opens on the first chosen option
       await page.keyboard.press("ArrowDown");
-      await expect(menu(page)).toBeVisible();
+      await expect(option(page, "Banana")).toBeFocused();
+      await page.keyboard.press("ArrowDown");
+      await expect(option(page, "Cherry")).toBeFocused();
+      await page.keyboard.press("ArrowDown");
       const durian = option(page, "Durian");
-      for (let i = 0; i < 6 && !(await isFocused(durian)); i += 1) {
-        await page.keyboard.press("ArrowDown");
-      }
       await expect(durian).toBeFocused();
       await expect(durian).toHaveAttribute("aria-selected", "false");
       await page.keyboard.press("Tab");
       await expectClosedPastField(page, select);
       await expect(chips(select)).toHaveText(["Banana", "Cherry", "Durian"]);
+      await expect(fruitValue(page)).toContainText("durian");
+    });
+
+    test("an arrow key pressed while the menu opens moves the focus on from the chosen option, and Tab adds it", async ({
+      page,
+    }) => {
+      await openSelectPage(page);
+      const select = fruitSelect(page);
+      const input = textInput(select);
+
+      // the second key comes before the menu has finished opening
+      await input.focus();
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("ArrowDown");
+      const durian = option(page, "Durian");
+      await expect(durian).toBeFocused();
+      await page.waitForTimeout(500);
+      await expect(durian).toBeFocused();
+      await page.keyboard.press("Tab");
+      await expectClosedPastField(page, select);
+      await expect(chips(select)).toHaveText(["Cherry", "Durian"]);
       await expect(fruitValue(page)).toContainText("durian");
     });
 
@@ -1331,6 +1414,415 @@ test.describe("keys while the menu is open", () => {
       await page.waitForTimeout(300);
       await expect(input).toBeFocused();
       await expect(fruitValue(page)).not.toContainText("cherry");
+    });
+  });
+
+  /**
+   * Keys pressed before the menu has entered act on the option the user's arrow keys reach once the menu shows. The
+   * menu is held in each phase of its opening: hidden (the animation frames the page requests are held) and fading in
+   * (its enter animation is paused).
+   */
+  test.describe("keys before the menu has entered", () => {
+    const PHASES = ["hidden", "fading in"] as const;
+    type Phase = (typeof PHASES)[number];
+
+    // Holds a menu that opens from now on in `phase`. opened() waits until the menu is in that phase; entered() lets it
+    // enter.
+    async function holdOpening(page: Page, phase: Phase) {
+      await page.evaluate((held) => {
+        const w = window as any;
+        const requestFrame = window.requestAnimationFrame.bind(window);
+        const animate = Element.prototype.animate;
+        const frames: FrameRequestCallback[] = [];
+        const animations: Animation[] = [];
+        if (held === "hidden") {
+          window.requestAnimationFrame = (callback) => {
+            frames.push(callback);
+            return 0;
+          };
+        } else {
+          Element.prototype.animate = function (...args: Parameters<Element["animate"]>) {
+            const animation = animate.apply(this, args);
+            animation.pause();
+            animations.push(animation);
+            return animation;
+          };
+        }
+        w.releaseOpening = () => {
+          window.requestAnimationFrame = requestFrame;
+          Element.prototype.animate = animate;
+          frames.splice(0).forEach((callback) => requestFrame(callback));
+          animations.splice(0).forEach((animation) => animation.play());
+        };
+      }, phase);
+      return {
+        opened: async () => {
+          if (phase === "hidden") return;
+          await page.waitForFunction(() =>
+            Array.from(
+              document.querySelectorAll<HTMLElement>(".v-overlay-container .v-autocomplete__content"),
+            ).some((el) => el.style.visibility !== "hidden" && el.getAnimations().length > 0),
+          );
+        },
+        entered: async () => {
+          await page.evaluate(() => (window as any).releaseOpening());
+          await menuEntered(page);
+        },
+      };
+    }
+
+    // the name of the option `offset` places after the chosen country in the menu
+    async function countryNear(page: Page, offset: number): Promise<string> {
+      const select = countrySelect(page);
+      await select.locator(".v-field").click();
+      const chosen = Number(await option(page, "Slovenia").getAttribute("aria-posinset"));
+      const near = menu(page).locator(`[aria-posinset="${chosen + offset}"]`);
+      const name = ((await near.textContent()) ?? "").trim();
+      await page.keyboard.press("Escape");
+      await expect(menu(page)).toHaveCount(0);
+      return name;
+    }
+
+    for (const phase of PHASES) {
+      test.describe(`while the menu is ${phase}`, () => {
+        test("single select: Enter after two arrow keys picks the option after the chosen one", async ({
+          page,
+        }) => {
+          await openSelectPage(page);
+          const select = countrySelect(page);
+          const input = textInput(select);
+          const name = await countryNear(page, 1);
+
+          const opening = await holdOpening(page, phase);
+          await input.focus();
+          await page.keyboard.press("ArrowDown");
+          await opening.opened();
+          await page.keyboard.press("ArrowDown");
+          await page.keyboard.press("Enter");
+          await expect(chips(select)).toHaveText([name]);
+          await opening.entered();
+          await expectClosedInInput(page, input);
+          await expect(chips(select)).toHaveText([name]);
+        });
+
+        test("single select: Tab after two ArrowUp keys picks the option before the chosen one and leaves the field", async ({
+          page,
+        }) => {
+          await openSelectPage(page);
+          const select = countrySelect(page);
+          const input = textInput(select);
+          const name = await countryNear(page, -1);
+
+          const opening = await holdOpening(page, phase);
+          await input.focus();
+          await page.keyboard.press("ArrowUp");
+          await opening.opened();
+          await page.keyboard.press("ArrowUp");
+          await page.keyboard.press("Tab");
+          await expect(chips(select)).toHaveText([name]);
+          await opening.entered();
+          await expectClosedPastField(
+            page,
+            select,
+            personDemo(page).getByRole("button", { name: /First Name/ }),
+          );
+          await expect(chips(select)).toHaveText([name]);
+        });
+
+        test("single select: Enter right after the opening arrow key keeps the chosen option", async ({
+          page,
+        }) => {
+          await openSelectPage(page);
+          const select = countrySelect(page);
+          const input = textInput(select);
+
+          const opening = await holdOpening(page, phase);
+          await input.focus();
+          await page.keyboard.press("ArrowDown");
+          await opening.opened();
+          await page.keyboard.press("Enter");
+          await expect(input).toHaveAttribute("aria-expanded", "false");
+          await opening.entered();
+          await expectClosedInInput(page, input);
+          await expect(chips(select)).toHaveText(["Slovenia"]);
+          await expect.poll(() => countryValue(page)).toBe("si");
+        });
+
+        test("multiple select: Tab after two arrow keys adds the option after the chosen one", async ({
+          page,
+        }) => {
+          await openSelectPage(page);
+          const select = fruitSelect(page);
+          const input = textInput(select);
+
+          const opening = await holdOpening(page, phase);
+          await input.focus();
+          await page.keyboard.press("ArrowDown");
+          await opening.opened();
+          await page.keyboard.press("ArrowDown");
+          await page.keyboard.press("Tab");
+          await expect(chips(select)).toHaveText(["Cherry", "Durian"]);
+          await opening.entered();
+          await expectClosedPastField(page, select);
+          await expect(chips(select)).toHaveText(["Cherry", "Durian"]);
+        });
+
+        test("multiple select: Enter after two arrow keys adds the option after the chosen one, which keeps the focus", async ({
+          page,
+        }) => {
+          await openSelectPage(page);
+          const select = fruitSelect(page);
+          const input = textInput(select);
+
+          const opening = await holdOpening(page, phase);
+          await input.focus();
+          await page.keyboard.press("ArrowDown");
+          await opening.opened();
+          await page.keyboard.press("ArrowDown");
+          await page.keyboard.press("Enter");
+          await expect(chips(select)).toHaveText(["Cherry", "Durian"]);
+          await opening.entered();
+          await expect(option(page, "Durian")).toBeFocused();
+          await page.keyboard.press("ArrowDown");
+          await expect(option(page, "Durian")).not.toBeFocused();
+          await page.keyboard.press("Escape");
+          await expect(chips(select)).toHaveText(["Cherry", "Durian"]);
+        });
+
+        test("multiple select without a choice: Tab after two arrow keys adds the second option", async ({
+          page,
+        }) => {
+          await openSelectPage(page);
+          const select = fruitSelect(page);
+          const input = textInput(select);
+          await select.locator(".v-field").hover();
+          await select.getByRole("button", { name: "Clear Choose your fruit" }).click();
+          await expect(chips(select)).toHaveCount(0);
+          await clickElsewhere(basicDemo(page));
+
+          const opening = await holdOpening(page, phase);
+          await input.focus();
+          await page.keyboard.press("ArrowDown");
+          await opening.opened();
+          await page.keyboard.press("ArrowDown");
+          await page.keyboard.press("Tab");
+          await expect(chips(select)).toHaveText(["Banana"]);
+          await opening.entered();
+          await expectClosedPastField(page, select);
+          await expect(chips(select)).toHaveText(["Banana"]);
+        });
+
+        // A click opens the menu without focusing an option; ArrowDown then focuses the option after the chosen one
+        // (ArrowUp: before it), else the first (ArrowUp: the last) one. Locator clicks wait for animation frames,
+        // which the hidden phase holds: the mouse clicks at the field's position.
+        async function clickOpen(page: Page, select: Locator, phase: Phase) {
+          const box = await select.locator(".v-field").boundingBox();
+          if (!box) throw new Error("the field is not shown");
+          const opening = await holdOpening(page, phase);
+          await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+          await expect(textInput(select)).toHaveAttribute("aria-expanded", "true");
+          await opening.opened();
+          return opening;
+        }
+
+        test("click-opened single select: ArrowDown focuses the option after the chosen one", async ({ page }) => {
+          await openSelectPage(page);
+          const select = countrySelect(page);
+          const name = await countryNear(page, 1);
+
+          const opening = await clickOpen(page, select, phase);
+          await page.keyboard.press("ArrowDown");
+          await opening.entered();
+          await expect(option(page, name)).toBeFocused();
+          await page.keyboard.press("Enter");
+          await expect(chips(select)).toHaveText([name]);
+        });
+
+        test("click-opened single select: Enter after two ArrowDown keys picks the second option after the chosen one", async ({
+          page,
+        }) => {
+          await openSelectPage(page);
+          const select = countrySelect(page);
+          const name = await countryNear(page, 2);
+
+          const opening = await clickOpen(page, select, phase);
+          await page.keyboard.press("ArrowDown");
+          await page.keyboard.press("ArrowDown");
+          await page.keyboard.press("Enter");
+          await expect(chips(select)).toHaveText([name]);
+          await opening.entered();
+          await expectClosedInInput(page, textInput(select));
+          await expect(chips(select)).toHaveText([name]);
+        });
+
+        test("click-opened single select: Tab after ArrowUp picks the option before the chosen one and leaves the field", async ({
+          page,
+        }) => {
+          await openSelectPage(page);
+          const select = countrySelect(page);
+          const name = await countryNear(page, -1);
+
+          const opening = await clickOpen(page, select, phase);
+          await page.keyboard.press("ArrowUp");
+          await page.keyboard.press("Tab");
+          await expect(chips(select)).toHaveText([name]);
+          await opening.entered();
+          await expectClosedPastField(
+            page,
+            select,
+            personDemo(page).getByRole("button", { name: /First Name/ }),
+          );
+          await expect(chips(select)).toHaveText([name]);
+        });
+
+        test("click-opened multiple select: Tab after two ArrowDown keys adds the second option after the chosen one", async ({
+          page,
+        }) => {
+          await openSelectPage(page);
+          const select = fruitSelect(page);
+
+          const opening = await clickOpen(page, select, phase);
+          await page.keyboard.press("ArrowDown");
+          await page.keyboard.press("ArrowDown");
+          await page.keyboard.press("Tab");
+          await expect(chips(select)).toHaveText(["Cherry", "Elderflower"]);
+          await opening.entered();
+          await expectClosedPastField(page, select);
+          await expect(chips(select)).toHaveText(["Cherry", "Elderflower"]);
+        });
+
+        test("click-opened multiple select: Enter after ArrowDown adds the option after the chosen one, which keeps the focus", async ({
+          page,
+        }) => {
+          await openSelectPage(page);
+          const select = fruitSelect(page);
+
+          const opening = await clickOpen(page, select, phase);
+          await page.keyboard.press("ArrowDown");
+          await page.keyboard.press("Enter");
+          await expect(chips(select)).toHaveText(["Cherry", "Durian"]);
+          await opening.entered();
+          await expect(option(page, "Durian")).toBeFocused();
+          await page.keyboard.press("ArrowDown");
+          await expect(option(page, "Elderflower")).toBeFocused();
+          await page.keyboard.press("Escape");
+          await expect(chips(select)).toHaveText(["Cherry", "Durian"]);
+        });
+
+        test("menu opened by typed text: ArrowDown focuses the first matching option", async ({ page }) => {
+          await openSelectPage(page);
+          const select = fruitSelect(page);
+          const input = textInput(select);
+          await input.focus();
+
+          const opening = await holdOpening(page, phase);
+          await page.keyboard.type("e");
+          await expect(input).toHaveAttribute("aria-expanded", "true");
+          await opening.opened();
+          await page.keyboard.press("ArrowDown");
+          await opening.entered();
+          await expect(menu(page).getByRole("option")).toHaveText(["Apple", "Cherry", "Elderflower"]);
+          await expect(option(page, "Apple")).toBeFocused();
+        });
+
+        test("click-opened multiple select without a choice: ArrowUp focuses the last option", async ({ page }) => {
+          await openSelectPage(page);
+          const select = fruitSelect(page);
+          await select.locator(".v-field").hover();
+          await select.getByRole("button", { name: "Clear Choose your fruit" }).click();
+          await expect(chips(select)).toHaveCount(0);
+          await clickElsewhere(basicDemo(page));
+
+          const opening = await clickOpen(page, select, phase);
+          await page.keyboard.press("ArrowUp");
+          await opening.entered();
+          await expect(option(page, "Elderflower")).toBeFocused();
+          await page.keyboard.press("ArrowUp");
+          await expect(option(page, "Durian")).toBeFocused();
+        });
+
+        test("click-opened multiple select: End after ArrowDown focuses the last option, ArrowLeft and Delete keep it", async ({
+          page,
+        }) => {
+          await openSelectPage(page);
+          const select = fruitSelect(page);
+
+          const opening = await clickOpen(page, select, phase);
+          await page.keyboard.press("ArrowDown");
+          await page.keyboard.press("End");
+          await page.keyboard.press("ArrowLeft");
+          await page.keyboard.press("Delete");
+          await opening.entered();
+          await expect(option(page, "Elderflower")).toBeFocused();
+          await expect(chips(select)).toHaveText(["Cherry"]);
+          await page.keyboard.press("Enter");
+          await expect(chips(select)).toHaveText(["Cherry", "Elderflower"]);
+        });
+      });
+    }
+
+    // The country menu's virtual scroll mounts its last options only once Vuetify scrolls to them: Vuetify focuses the
+    // last option a frame after the key, and each held key goes on from the option the one before has focused.
+    test.describe("held keys on a long menu without a choice", () => {
+      async function clearCountry(page: Page): Promise<Locator> {
+        const select = countrySelect(page);
+        await select.locator(".v-field").hover();
+        await select.getByRole("button", { name: /^Clear/ }).click();
+        await expect(chips(select)).toHaveCount(0);
+        await clickElsewhere(personDemo(page));
+        await expect(menu(page)).toHaveCount(0);
+        await select.scrollIntoViewIfNeeded();
+        return select;
+      }
+
+      // the name of the option `offset` places before the end of the country menu
+      async function countryFromEnd(page: Page, select: Locator, offset: number): Promise<string> {
+        await select.locator(".v-field").click();
+        await menuEntered(page);
+        const size = Number(await menu(page).getByRole("option").first().getAttribute("aria-setsize"));
+        await page.keyboard.press("ArrowUp");
+        await expect(menu(page).locator(`[aria-posinset="${size}"]`)).toBeFocused();
+        const name = await menu(page).locator(`[aria-posinset="${size - offset}"]`).textContent();
+        await page.keyboard.press("Escape");
+        await expect(menu(page)).toHaveCount(0);
+        return (name ?? "").trim();
+      }
+
+      test("click-opened: two ArrowUp keys focus the option before the last one", async ({ page }) => {
+        await openSelectPage(page);
+        const select = await clearCountry(page);
+        const name = await countryFromEnd(page, select, 1);
+        await clickElsewhere(personDemo(page));
+
+        const box = await select.locator(".v-field").boundingBox();
+        if (!box) throw new Error("the field is not shown");
+        const opening = await holdOpening(page, "hidden");
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+        await expect(textInput(select)).toHaveAttribute("aria-expanded", "true");
+        await page.keyboard.press("ArrowUp");
+        await page.keyboard.press("ArrowUp");
+        await opening.entered();
+        await expect(option(page, name)).toBeFocused();
+        await page.keyboard.press("Enter");
+        await expect(chips(select)).toHaveText([name]);
+      });
+
+      test("arrow-opened: a further ArrowUp moves on from the last option", async ({ page }) => {
+        await openSelectPage(page);
+        const select = await clearCountry(page);
+        const name = await countryFromEnd(page, select, 1);
+        const input = textInput(select);
+        await clickElsewhere(personDemo(page));
+
+        const opening = await holdOpening(page, "hidden");
+        await input.focus();
+        await page.keyboard.press("ArrowUp");
+        await page.keyboard.press("ArrowUp");
+        await opening.entered();
+        await expect(option(page, name)).toBeFocused();
+        await page.keyboard.press("Enter");
+        await expect(chips(select)).toHaveText([name]);
+      });
     });
   });
 

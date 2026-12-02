@@ -485,8 +485,218 @@ function onKeydownCapture(event: KeyboardEvent) {
     if (COMPOSITION_KEYS.includes(event.key)) event.stopPropagation();
     return;
   }
-  if (onMenuKey(event, false)) return;
+  if (onKeyBeforeLanding(event, false) || onMenuKey(event, false)) return;
   onClosedMenuKey(event);
+}
+
+// Keys pressed while the menu opens act as they do once it has opened: Vuetify focuses an option only after the menu
+// has entered (and drops a key pressed while it is hidden), so navigation keys are held until then and Tab/Enter act
+// on the option those keys reach.
+// the step of the arrow key that opens the menu, until the next task: 1 for ArrowDown, -1 for ArrowUp
+let openingStep = 0;
+// from the menu's opening until it has entered
+let landingPending = false;
+// the step of the arrow key that opened the menu; 0 for a menu without a landing
+let landingStep = 0;
+// the option the landing focuses instead of Vuetify's: the option toggled with Enter before the landing
+let landingTarget: { value: any } | null = null;
+let heldKeys: string[] = [];
+// set by a key other than a held or dropped key while the landing is pending
+let keysAfterOpening = false;
+let userFocus: Element | null = null;
+// set from the menu's entering until the held keys have been sent
+let releasing = false;
+// set while a held key is sent: the key is not held again
+let sendingKey = false;
+// counts the menu's openings and closes; a release of held keys stops once the count changes
+let landingGeneration = 0;
+
+const MODIFIER_KEYS = ['Shift', 'Control', 'Alt', 'Meta', 'AltGraph', 'CapsLock'];
+// the keys that move the focus among the options; held while an option is to hold the focus
+const NAVIGATION_KEYS = ['ArrowDown', 'ArrowUp', 'Home', 'End'];
+// keys an option that holds the focus ignores; dropped while an option is to hold the focus
+const OPTION_INERT_KEYS = ['ArrowLeft', 'ArrowRight', 'Delete'];
+// ms Vuetify waits for the virtual scroll to mount an option it focuses
+const OPTION_FOCUS_TIMEOUT = 500;
+
+function awaitLanding(pending: boolean, step = 0) {
+  landingGeneration++;
+  releasing = false;
+  landingPending = pending;
+  landingStep = step;
+  landingTarget = null;
+  heldKeys = [];
+  keysAfterOpening = false;
+  userFocus = null;
+}
+
+// Resolves once the focus has left `from`, or after Vuetify's limit for focusing an option the virtual scroll has yet
+// to mount.
+function focusLeaves(from: Element | null): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => {
+      document.removeEventListener('focusin', done, true);
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(done, OPTION_FOCUS_TIMEOUT);
+    document.addEventListener('focusin', done, true);
+    if (document.activeElement !== from) done();
+  });
+}
+
+// whether Vuetify is still to focus an option: the focus is on `from` while the option the held keys reach is another
+function focusPending(from: Element | null, count: number): boolean {
+  const state = selectState();
+  const item = state?.menu ? reachedItem(state, count) : null;
+  return !!item && document.activeElement === from && focusedItem()?.value !== item.value;
+}
+
+/** Sends the held keys one at a time, each once Vuetify has moved the focus for the one before (virtual scroll). */
+async function releaseHeldKeys() {
+  const generation = landingGeneration;
+  releasing = true;
+  const landing = document.activeElement;
+  if (focusPending(landing, 0)) await focusLeaves(landing);
+  while (generation === landingGeneration && heldKeys.length) {
+    const key = heldKeys[0];
+    const from = document.activeElement;
+    sendingKey = true;
+    try {
+      from?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    } finally {
+      sendingKey = false;
+    }
+    if (focusPending(from, 1)) await focusLeaves(from);
+    if (generation === landingGeneration && heldKeys[0] === key) heldKeys.shift();
+  }
+  if (generation === landingGeneration) awaitLanding(false);
+}
+
+// Records where the user's key has left the focus, once the key's handlers have run.
+function trackUserFocus() {
+  queueMicrotask(() => {
+    if (landingPending) userFocus = document.activeElement;
+  });
+}
+
+// A key while the landing is pending, on the input or in the menu. Returns whether the key was taken.
+function onKeyBeforeLanding(event: KeyboardEvent, fromMenu: boolean): boolean {
+  if (!landingPending || sendingKey || MODIFIER_KEYS.includes(event.key)) return false;
+  // while held keys are sent, the focus moves from the input to the options
+  const onInput = (!fromMenu && event.target === searchInput()) || releasing;
+  const arrow = event.key === 'ArrowDown' || event.key === 'ArrowUp';
+  const navigation = NAVIGATION_KEYS.includes(event.key);
+  const plain = !event.altKey && !event.ctrlKey && !event.metaKey;
+  const holding = heldKeys.length > 0 || landingTarget !== null;
+  // without a landing, an option holds the focus from the first arrow key on
+  const holds = landingStep !== 0 ? !keysAfterOpening : holding || (arrow && menuHidden());
+  if (onInput && (navigation || OPTION_INERT_KEYS.includes(event.key)) && plain && holds) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (navigation) heldKeys.push(event.key);
+    return true;
+  }
+  if (landingStep === 0 && !holding) return false;
+  if (landingStep !== 0) trackUserFocus();
+  if (keysAfterOpening) return false;
+  const confirms = (event.key === 'Tab' || event.key === 'Enter') && !event.shiftKey;
+  const state = selectState();
+  const item = onInput && confirms && state?.menu && plain ? reachedItem(state) : null;
+  if (!state || !item) {
+    // without a landing no focus is to be restored
+    if (landingStep !== 0) keysAfterOpening = true;
+    heldKeys = [];
+    landingTarget = null;
+    return false;
+  }
+  event.stopPropagation();
+  if (event.key === 'Tab') {
+    if (!isChosen(item)) state.select(item, true);
+    state.search = '';
+    tabOnFromInput(event, state);
+  } else if (multiple.value) {
+    event.preventDefault();
+    state.select(item, !isChosen(item));
+    state.search = '';
+    // the landing focuses the toggled option; keys held until then move on from it
+    heldKeys = [];
+    landingTarget = { value: item.value };
+  } else {
+    event.preventDefault();
+    if (!isChosen(item)) state.select(item, true);
+    state.search = '';
+    closeMenu(state);
+  }
+  return true;
+}
+
+// the index of the first option from `from` on in the direction of `step` that takes the focus, past the list's ends
+function navigableIndex(items: any[], from: number, step: number): number {
+  for (let offset = 0; offset < items.length; offset += 1) {
+    const index = (((from + offset * step) % items.length) + items.length) % items.length;
+    const item = items[index];
+    if (item && item.type !== 'divider' && item.type !== 'subheader' && !item.props?.disabled) return index;
+  }
+  return -1;
+}
+
+/** The option the first `count` held keys reach, following Vuetify's keyboard model; null without options. */
+function reachedItem(state: SelectState, count = heldKeys.length): any {
+  const items = state.filteredItems;
+  const target = landingTarget;
+  const focused = focusedItem();
+  const keys = heldKeys.slice(0, count);
+  if (!landingStep && !target && !focused && !keys.length) return null;
+  let index = focused ? items.findIndex((item) => item.value === focused.value) : -1;
+  if (index < 0 && target) index = items.findIndex((item) => item.value === target.value);
+  if (index < 0) index = state.isPristine ? items.findIndex((item) => isChosen(item)) : -1;
+  if (index < 0) {
+    if (landingStep) index = movedIndex(items, -1, landingStep > 0 ? 'ArrowDown' : 'ArrowUp');
+    else if (keys.length) index = movedIndex(items, -1, keys.shift()!);
+  }
+  if (index < 0) return null;
+  keys.forEach((key) => {
+    index = movedIndex(items, index, key);
+  });
+  return items[index] ?? null;
+}
+
+// the index of the option a navigation key moves the focus to from `index`; from -1 it lands on the first or last one
+function movedIndex(items: any[], index: number, key: string): number {
+  const step = key === 'ArrowDown' || key === 'Home' ? 1 : -1;
+  if (index < 0 || key === 'Home' || key === 'End') return navigableIndex(items, step > 0 ? 0 : items.length - 1, step);
+  return navigableIndex(items, index + step, step);
+}
+
+// the item of the option in the menu that holds the focus
+function focusedItem(): any {
+  const option = document.activeElement?.closest('.v-list-item');
+  return option && menuContent?.contains(option) ? (optionItems.get(option) ?? null) : null;
+}
+
+// whether the menu is mounted and not shown yet: its options take no focus
+function menuHidden(): boolean {
+  return menuContent?.style.visibility === 'hidden';
+}
+
+// once the menu has entered, after Vuetify's landing
+function onMenuAfterEnter() {
+  if (!landingPending || releasing) return;
+  const focus = userFocus;
+  const target = landingTarget;
+  if (keysAfterOpening) {
+    awaitLanding(false);
+    if (focus instanceof HTMLElement && focus.isConnected && focus !== document.activeElement) focus.focus();
+    return;
+  }
+  if (target) {
+    const option = Array.from(menuContent?.querySelectorAll('.v-list-item') ?? []).find(
+      (el) => optionItems.get(el)?.value === target.value,
+    );
+    if (option instanceof HTMLElement) option.focus();
+  }
+  void releaseHeldKeys();
 }
 
 // a value set from outside the component: its choices are resolved and the select shows it
@@ -573,6 +783,8 @@ function onUpdateMenu(open: boolean) {
   if (open && keptClosed.value) return;
   const opening = open && !menuOpen.value;
   menuOpen.value = open;
+  if (opening) awaitLanding(true, openingStep);
+  if (!open) awaitLanding(false);
   if (opening) loadOnOpen();
 }
 
@@ -673,6 +885,18 @@ function closeOnTab(state: SelectState) {
   state.menu = false;
 }
 
+// A Tab that has picked its option goes on from the input. Neither the menu nor the select sees it: the select would
+// pick its first match of the typed text. The page does (a dialog's focus trap).
+function tabOnFromInput(event: KeyboardEvent, state: SelectState) {
+  event.stopPropagation();
+  searchInput()?.focus();
+  closeOnTab(state);
+  const root: Element | undefined = dfSelectRef.value?.$el;
+  const relayed = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+  root?.parentElement?.dispatchEvent(relayed);
+  if (relayed.defaultPrevented) event.preventDefault();
+}
+
 /**
  * Tab, Shift+Tab, Enter and Escape while the menu is open, from the input or from an option. Tab picks the highlighted
  * option (a multiple select only adds it) and closes the menu; the browser moves the focus on from the input.
@@ -704,15 +928,7 @@ function onMenuKey(event: KeyboardEvent, fromMenu: boolean): boolean {
       closeOnTab(state);
       return true;
     }
-    // From an option the Tab goes on from the input. Neither the menu nor the select sees it: the select would pick its
-    // first match of the typed text. The page does (a dialog's focus trap).
-    event.stopPropagation();
-    searchInput()?.focus();
-    closeOnTab(state);
-    const root: Element | undefined = dfSelectRef.value?.$el;
-    const relayed = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
-    root?.parentElement?.dispatchEvent(relayed);
-    if (relayed.defaultPrevented) event.preventDefault();
+    tabOnFromInput(event, state);
     return true;
   }
   if (event.key !== 'Enter' || event.shiftKey) return false;
@@ -742,6 +958,13 @@ function onClosedMenuKey(event: KeyboardEvent) {
   const state = selectState();
   if (!state || state.menu || event.target !== searchInput()) return;
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Enter') keptClosed.value = false;
+  if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && !event.altKey && !event.ctrlKey && !event.metaKey) {
+    // the menu opens on this key, and Vuetify lands the focus in it once it has entered
+    openingStep = event.key === 'ArrowDown' ? 1 : -1;
+    setTimeout(() => {
+      openingStep = 0;
+    });
+  }
 }
 
 // Focuses the option of `value` in `menu` once the menu shows the options for the emptied search text, if rendered.
@@ -757,7 +980,7 @@ const menuProps = {
   maxHeight: '400',
   contentClass: 'df-component',
   contentProps: {
-    onKeydownCapture: (event: KeyboardEvent) => onMenuKey(event, true),
+    onKeydownCapture: (event: KeyboardEvent) => onKeyBeforeLanding(event, true) || onMenuKey(event, true),
     onFocusin: onMenuFocusin,
     onFocusout: onMenuFocusout,
     onVnodeMounted: (vnode: VNode) => {
@@ -768,6 +991,7 @@ const menuProps = {
     },
   },
   transition: { component: DfSelectMenuTransition },
+  onAfterEnter: onMenuAfterEnter,
 };
 
 watch(
@@ -779,6 +1003,7 @@ watch(
   },
 );
 onBeforeUnmount(() => {
+  awaitLanding(false);
   resizeObserver?.disconnect();
   cancelDebounce();
 });
