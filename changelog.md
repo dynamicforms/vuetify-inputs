@@ -9,24 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- `df-select`: an arrow key pressed while the menu opens on an arrow key moves the focus on from the option the menu
-  focuses once it has opened (the chosen option, else the first or last one). The focus moved from the option the key
-  had reached back to that option, and Tab then picked it instead of the option the user saw highlighted.
-- `df-select`: Tab or Enter pressed while the menu opens on an arrow key acts on the option the arrow keys reach (the
-  option the menu focuses once it has opened, moved on by each further arrow key), also in the animation frames before
-  the menu shows, when its options take no focus. Tab or Enter then acted on no option: the value stayed and Enter left
-  the menu open. Without a chosen option, an arrow key pressed while the menu faded in reached the first option instead
-  of the second.
-- `df-select`: text typed while the menu opens on an arrow key keeps the focus in the input. Once the menu had opened,
-  the focus moved to an option.
-- `df-select`: an arrow key pressed on a menu opened by a click or by typed text before the menu shows focuses the
-  option it reaches once the menu has entered (the option after or before the chosen one while no text is typed, else
-  the first or last one), and Tab or Enter pressed after it acts on that option. The arrow key was lost: the menu's
-  options take no focus in the animation frames before it shows.
-- `df-select`: Home and End pressed while arrow keys wait for the menu to enter (on a menu opened by an arrow key, or
-  after an arrow key on a menu not shown yet) focus the first and the last option once it has; ArrowLeft, ArrowRight and
-  Delete have no effect, as on an option. These keys went to the input, and the arrow keys pressed before them were
-  lost.
+- `df-select`: keys pressed while the menu opens (arrow keys, Home, End, Tab, Enter) act as they do once it has opened;
+  the focus no longer jumps back to the chosen option after two quick arrow keys.
 
 ## [0.17.3] - 2026-12-01
 

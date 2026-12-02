@@ -489,15 +489,9 @@ function onKeydownCapture(event: KeyboardEvent) {
   onClosedMenuKey(event);
 }
 
-// An arrow key that opens the menu has Vuetify focus an option once the menu has entered (the landing). Arrow keys,
-// Home and End on the input until then are held and move the focus on from the option it lands on; ArrowLeft,
-// ArrowRight and Delete, which an option ignores, are dropped. Tab or Enter until then acts on the option the held keys
-// reach from the landing, found in the select's items: the menu takes no focus before it shows. Another key drops them.
-// After any other key the focus returns from the landing to the element the user's keys left it on, e.g. the input
-// while the user types.
-// A menu opened otherwise (a click, typed text) has no landing. An arrow key pressed while it is hidden would focus
-// nothing: from such a key on, the same keys are held or dropped until the menu has entered, the held ones then go to
-// the input, and Tab or Enter acts on the option they reach as Vuetify moves the focus from the input.
+// Keys pressed while the menu opens act as they do once it has opened: Vuetify focuses an option only after the menu
+// has entered (and drops a key pressed while it is hidden), so navigation keys are held until then and Tab/Enter act
+// on the option those keys reach.
 // the step of the arrow key that opens the menu, until the next task: 1 for ArrowDown, -1 for ArrowUp
 let openingStep = 0;
 // from the menu's opening until it has entered
@@ -558,11 +552,7 @@ function focusPending(from: Element | null, count: number): boolean {
   return !!item && document.activeElement === from && focusedItem()?.value !== item.value;
 }
 
-/**
- * Sends the held keys one by one to the element that holds the focus, each once Vuetify has moved the focus for
- * the one before: Vuetify focuses an option the virtual scroll has yet to mount in a later frame, and a key sent before
- * then moves on from the element the focus is still on. They stay held, as is a further key, until they are sent.
- */
+/** Sends the held keys one at a time, each once Vuetify has moved the focus for the one before (virtual scroll). */
 async function releaseHeldKeys() {
   const generation = landingGeneration;
   releasing = true;
@@ -651,14 +641,7 @@ function navigableIndex(items: any[], from: number, step: number): number {
   return -1;
 }
 
-/**
- * The option the first `count` held keys (all by default) reach from the landing, as Vuetify's keyboard model has it
- * once the menu shows: the landing focuses the first chosen option while no text is typed, else the first option
- * (ArrowDown) or the last one (ArrowUp); each arrow key moves to the next option that takes the focus, past the list's
- * ends, and Home and End to the first and the last one. On a menu without a landing the first arrow key moves on from
- * that chosen option, or without one lands on the first or last option. Once an option holds the focus, the keys move
- * on from it. Null without options, and on a menu without a landing before an arrow key.
- */
+/** The option the first `count` held keys reach, following Vuetify's keyboard model; null without options. */
 function reachedItem(state: SelectState, count = heldKeys.length): any {
   const items = state.filteredItems;
   const target = landingTarget;
