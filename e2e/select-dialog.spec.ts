@@ -112,6 +112,7 @@ test.describe("select in a dialog", () => {
 
     await country.focus();
     await expect(menu(page)).toHaveCount(0);
+    await expect(clear).not.toHaveAttribute("tabindex", "-1");
     await page.keyboard.press("Tab");
     await expect(clear).toBeFocused();
   });
