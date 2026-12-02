@@ -1,5 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type Component, defineComponent, h } from 'vue';
 
 import DfCheckbox from '@/df-checkbox.vue';
@@ -141,6 +141,42 @@ describe('autofocus', () => {
       expect(document.activeElement).toBe(field(wrapper, 'username'));
     } finally {
       content.remove();
+    }
+  });
+
+  it('leaves the focus on the dialog content when a key was pressed before the dialog focused it', async () => {
+    const content = document.createElement('div');
+    content.tabIndex = -1;
+    document.body.append(content);
+    try {
+      mount(SignIn, { attachTo: content });
+      await flushPromises();
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      content.focus();
+      await frames(3);
+
+      expect(document.activeElement).toBe(content);
+    } finally {
+      content.remove();
+    }
+  });
+
+  it('removes its document listeners on unmount', async () => {
+    const add = vi.spyOn(document, 'addEventListener');
+    const remove = vi.spyOn(document, 'removeEventListener');
+    try {
+      const wrapper = mount(SignIn, { attachTo: document.body });
+      await flushPromises();
+      const added = add.mock.calls.filter(([type]) => ['focusin', 'pointerdown', 'keydown'].includes(type));
+      expect(added.length).toBeGreaterThan(0);
+      wrapper.unmount();
+
+      added.forEach(([type, listener]) =>
+        expect(remove.mock.calls.some(([t, l]) => t === type && l === listener)).toBe(true),
+      );
+    } finally {
+      add.mockRestore();
+      remove.mockRestore();
     }
   });
 });

@@ -216,7 +216,7 @@ them binds `passthroughAttrs` on the control it renders inside `InputBase`: the 
 case of `df-date-time` - both the date and the time text field.
 
 `df-input`, `df-text-area`, `df-select`, `df-color`, `df-date-time`, `df-file` and `df-checkbox` do not pass `autofocus`
-on: they focus their input once it can take the focus, unless the focus has moved to another field since mount.
+on: they focus their input once mounted, or once the dialog they are in has opened, unless another field has the focus.
 
 ## Label
 

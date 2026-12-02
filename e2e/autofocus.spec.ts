@@ -1,7 +1,7 @@
 import { expect, type Page, test } from './test';
 
-// Autofocused fields on /e2e/autofocus: a form shown on a click and a dialog, each with an autofocused field followed
-// by another field.
+// Autofocused fields on /e2e/autofocus: a form shown on a click and a dialog with an activator, each with an
+// autofocused field followed by another field.
 
 const input = (page: Page, label: string) =>
   page.locator('.v-input', { has: page.getByText(label, { exact: true }) }).locator('input').first();
