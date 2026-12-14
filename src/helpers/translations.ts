@@ -16,6 +16,8 @@ const defaults = {
   ClearField: 'Clear {label}',
   NoChoices: 'No choices',
   MinQuery: 'Type at least {count} characters',
+  ChoicesShown: 'Showing {shown} of {total} matches, refine the search.',
+  ChoicesShownCapped: 'Showing {shown} of more than {total} matches, refine the search.',
   Paragraph: 'Paragraph',
   Heading1: 'Heading 1',
   Heading2: 'Heading 2',

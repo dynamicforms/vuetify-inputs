@@ -101,6 +101,11 @@
         <template #title><messages-widget :message="[noDataMessage()]" /></template>
       </v-list-item>
     </template>
+    <template v-if="shownCounts" #append-item>
+      <div v-if="!menuEmpty" role="option" aria-disabled="true" aria-selected="false" class="df-select-choices-notice">
+        {{ choicesNotice(shownCounts) }}
+      </div>
+    </template>
     <template #loader="{ color, isActive }">
       <v-progress-linear :active="isActive" :color="color" height="2" indeterminate :aria-label="t('Loading')" />
     </template>
@@ -169,6 +174,8 @@ import {
   choiceContent,
   choiceText,
   convertItems,
+  fetchedChoices,
+  fetchedCounts,
   getSelectedChoices,
   multipleCompliantValue,
   uncoveredIds,
@@ -367,6 +374,18 @@ function noDataMessage(): RenderableValue {
   }
   if (loading.value || debouncePending.value) return new RenderableValue(t('Loading'));
   return new RenderableValue(propsWithDefaults.noDataText ?? t('NoChoices'));
+}
+
+// the counts of the last query fetch answered with a page; null after one answered with a list or not fetched
+const fetchedPage = ref<ReturnType<typeof fetchedCounts>>(null);
+// the counts while the menu is to show a notice: the page holds fewer choices than its total
+const shownCounts = computed(() => {
+  const counts = fetchedPage.value;
+  return counts && fetchesChoices() && counts.total > counts.shown ? counts : null;
+});
+
+function choicesNotice(counts: { shown: number; total: number; capped: boolean }): string {
+  return t(counts.capped ? 'ChoicesShownCapped' : 'ChoicesShown', { shown: counts.shown, total: counts.total });
 }
 
 if (choices.value?.length && propsWithDefaults.fetchChoices !== undefined) {
@@ -1128,6 +1147,7 @@ function chosenIds(): any[] {
 // The loaded choices reduced to the chosen ones; a query fetch in flight is dropped.
 function keepChosenChoices() {
   fetchCounterGlobal.value++;
+  fetchedPage.value = null;
   const ids = chosenIds();
   setLoaded(loadedChoices.value.filter((choice) => ids.includes(choice.id)));
 }
@@ -1173,8 +1193,10 @@ async function fetchQuery(queryValue: any, idValue: any, chosenOnly = false): Pr
   const fetchCounter = ++fetchCounterGlobal.value;
   searching.value++;
   try {
-    const fetched = await fetchChoices(queryValue, idValue);
+    const answer = await fetchChoices(queryValue, idValue);
     if (fetchCounter !== fetchCounterGlobal.value) return;
+    const fetched = fetchedChoices(answer);
+    fetchedPage.value = chosenOnly ? null : fetchedCounts(answer);
     const ids = chosenOnly ? chosenIds() : [];
     const newChoices = chosenOnly ? fetched.filter((choice) => ids.includes(choice.id)) : fetched;
     // Taken after the fetch, from the chosen ids: choices resolveValueChoices() loaded while this call was in flight
@@ -1210,7 +1232,7 @@ function resolveValueChoices(mcVal: any): Promise<void> | null {
   resolvingValue.value++;
   return (async () => {
     try {
-      const newChoices = await fetchChoices(undefined, multiple.value ? unresolved : unresolved[0]);
+      const newChoices = fetchedChoices(await fetchChoices(undefined, multiple.value ? unresolved : unresolved[0]));
       setLoaded(unionBy([...loadedChoices.value, ...newChoices], 'id'));
     } catch (error) {
       console.error(error);
@@ -1253,6 +1275,15 @@ emitModelValueDisplay();
 
 .v-list-item--active.df-select-option--highlighted > :deep(.v-list-item__overlay) {
   opacity: calc((var(--v-activated-opacity) + var(--v-focus-opacity)) * var(--v-theme-overlay-multiplier));
+}
+
+/* the notice after the options, in the muted text colour */
+.df-select-choices-notice {
+  padding: 8px 16px;
+  font-size: 0.875rem;
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
+  cursor: default;
+  user-select: none;
 }
 
 .v-chip.df-select-rich-chip {

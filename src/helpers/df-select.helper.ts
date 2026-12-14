@@ -1,7 +1,7 @@
 import { isArray, first, castArray } from 'lodash-es';
 import { Ref } from 'vue';
 
-import { SelectChoice } from './df-select.interface';
+import { SelectChoice, SelectChoicesPage } from './df-select.interface';
 import { renderMarkdown } from './markdown';
 import {
   HtmlString,
@@ -25,6 +25,19 @@ export function choiceContent(text: unknown): RenderContentNonCallable {
 export function choiceText(text: unknown): string {
   const content = choiceContent(text);
   return renderContentText(content instanceof MdString ? new HtmlString(renderMarkdown(content)) : content);
+}
+
+/** The choices of a `fetchChoices` answer: the list itself, or a page's `choices`. */
+export function fetchedChoices(fetched: SelectChoice[] | SelectChoicesPage): SelectChoice[] {
+  return Array.isArray(fetched) ? fetched : fetched.choices;
+}
+
+/** The counts of a `fetchChoices` answer that is a page; `null` for a list. */
+export function fetchedCounts(
+  fetched: SelectChoice[] | SelectChoicesPage,
+): { shown: number; total: number; capped: boolean } | null {
+  if (Array.isArray(fetched)) return null;
+  return { shown: fetched.choices.length, total: fetched.total, capped: !!fetched.totalCapped };
 }
 
 /** The items for Vuetify: `title` is the plain text, `content` the choice's text as given. */

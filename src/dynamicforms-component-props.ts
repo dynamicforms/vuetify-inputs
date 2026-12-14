@@ -173,6 +173,9 @@ export interface DfSelectProps extends BaseProps {
   multiple?: boolean;
   allowTags?: boolean;
   allowNull?: boolean;
+  /** Loads the choices for a search text (`queryValue`) or for the ids of the value (`idValue`). An answer that is a
+   * `SelectChoicesPage` with fewer `choices` than `total` ends the menu with a notice of the shown and the total
+   * matches. */
   fetchChoices?: SelectFetchChoices;
   /** Shown in the menu when there are no choices to show. Defaults to the translatable `NoChoices`. */
   noDataText?: RenderContent;

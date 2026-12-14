@@ -7,7 +7,7 @@ import * as components from 'vuetify/components';
 import { VAutocomplete } from 'vuetify/components';
 
 import DfSelect from '@/df-select.vue';
-import { HtmlString, MdString, SelectChoice } from '@/helpers';
+import { HtmlString, MdString, SelectChoice, type SelectChoicesPage } from '@/helpers';
 import { withPlugins } from '@/test-utils/plugins';
 
 const ALL_CHOICES: SelectChoice[] = [1, 2, 3, 4].map((id) => ({ id, text: `Choice ${id}` }));
@@ -2693,6 +2693,221 @@ describe('DfSelect', () => {
         expect(chipTexts(wrapper)).toEqual([]);
         wrapper.unmount();
       });
+    });
+  });
+
+  describe('a fetchChoices answer that is a page of the matches', () => {
+    const TIMINGS = ['at once', 'next macrotask', 'delayed', 'rejected'] as const;
+    type Timing = (typeof TIMINGS)[number];
+    // longer than fetchDebounce below and Vuetify's menu transitions
+    const DELAYED_MS = 400;
+    const DEBOUNCE_MS = 100;
+    const MANY: SelectChoice[] = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, text: `Stop ${i + 1}` }));
+    const SHOWN = 5;
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    /** A fetchChoices answering with `timing`: a page of the first SHOWN matches, and the choices of idValue's ids. */
+    function pagedFetch(timing: Timing, capped = false) {
+      return vi.fn((query?: any, idValue?: any): Promise<SelectChoice[] | SelectChoicesPage> => {
+        if (timing === 'rejected') return Promise.reject(new Error('server unavailable'));
+        const ids = idValue == null ? null : Array.isArray(idValue) ? idValue : [idValue];
+        const matches = MANY.filter((choice) =>
+          ids ? ids.includes(choice.id) : !query || choice.text.toLowerCase().includes(String(query).toLowerCase()),
+        );
+        const answer = { choices: matches.slice(0, SHOWN), total: capped ? 10 : matches.length, totalCapped: capped };
+        if (timing === 'at once') return Promise.resolve(answer);
+        return new Promise((resolve) => {
+          setTimeout(() => resolve(answer), timing === 'delayed' ? DELAYED_MS : 0);
+        });
+      });
+    }
+
+    const input = (wrapper: ReturnType<typeof mountSelect>) => wrapper.find(SEARCH_INPUT).element as HTMLInputElement;
+    const notice = () => document.querySelector<HTMLElement>('.v-overlay-container .df-select-choices-notice');
+    const optionTexts = () =>
+      Array.from(document.querySelectorAll('.v-overlay-container .v-list-item[role="option"]')).map((el) =>
+        el.textContent?.trim(),
+      );
+    async function settle() {
+      await flushPromises();
+      await vi.advanceTimersByTimeAsync(DELAYED_MS + DEBOUNCE_MS);
+      await flushPromises();
+    }
+    function silenceRejections() {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+      onTestFinished(() => consoleError.mockRestore());
+    }
+    async function openMenu(wrapper: ReturnType<typeof mountSelect>) {
+      input(wrapper).focus();
+      await wrapper.find('.v-field').trigger('mousedown');
+      await settle();
+    }
+    async function type(wrapper: ReturnType<typeof mountSelect>, text: string) {
+      input(wrapper).focus();
+      input(wrapper).value = text;
+      await wrapper.find(SEARCH_INPUT).trigger('input');
+      await settle();
+    }
+    async function press(target: Element, key: string) {
+      target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+      await settle();
+    }
+
+    describe.each(TIMINGS)('answered %s', (timing) => {
+      const answers = timing !== 'rejected';
+
+      it.each([false, true])(
+        'shows the counts after the options, as an option that is disabled (multiple %s)',
+        async (multiple) => {
+          silenceRejections();
+          const wrapper = mountAttached({
+            control: new Field({ value: multiple ? [] : null }),
+            multiple,
+            fetchChoices: pagedFetch(timing),
+          });
+          await settle();
+          await openMenu(wrapper);
+
+          if (!answers) {
+            expect(notice()).toBeNull();
+            return;
+          }
+          expect(optionTexts()).toEqual(['Stop 1', 'Stop 2', 'Stop 3', 'Stop 4', 'Stop 5']);
+          expect(notice()?.textContent?.trim()).toBe('Showing 5 of 12 matches, refine the search.');
+          expect(notice()?.getAttribute('role')).toBe('option');
+          expect(notice()?.getAttribute('aria-disabled')).toBe('true');
+          expect(notice()?.hasAttribute('tabindex')).toBe(false);
+          const list = notice()?.closest('.v-list');
+          expect(list?.lastElementChild).toBe(notice());
+          expect(itemTitles(wrapper)).toHaveLength(SHOWN);
+        },
+      );
+
+      it('says "more than" for a capped total', async () => {
+        silenceRejections();
+        const wrapper = mountAttached({ control: new Field({ value: null }), fetchChoices: pagedFetch(timing, true) });
+        await settle();
+        await openMenu(wrapper);
+
+        if (answers)
+          expect(notice()?.textContent?.trim()).toBe('Showing 5 of more than 10 matches, refine the search.');
+        else expect(notice()).toBeNull();
+      });
+
+      it('a click on the notice picks nothing and keeps the menu open', async () => {
+        silenceRejections();
+        const control = new Field<number | null>({ value: null });
+        const wrapper = mountAttached({ control, fetchChoices: pagedFetch(timing) });
+        await settle();
+        await openMenu(wrapper);
+        if (!answers) return;
+
+        notice()!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+        notice()!.click();
+        await settle();
+
+        expect(control.value).toBeNull();
+        expect(input(wrapper).getAttribute('aria-expanded')).toBe('true');
+      });
+
+      it.each(['Enter', 'Tab'])('%s after typed text picks the first match, never the notice', async (key) => {
+        silenceRejections();
+        const control = new Field<number | null>({ value: null });
+        const wrapper = mountAttached({ control, fetchChoices: pagedFetch(timing), fetchDebounce: DEBOUNCE_MS });
+        await settle();
+        await type(wrapper, 'Stop');
+        expect(notice() !== null).toBe(answers);
+
+        await press(input(wrapper), key);
+
+        expect(control.value).toBe(answers ? 1 : null);
+      });
+    });
+
+    it('drops the notice once a fetch answers a list, or a page holding all its matches', async () => {
+      let answer: SelectChoice[] | SelectChoicesPage = { choices: MANY.slice(0, 3), total: 12 };
+      const wrapper = mountAttached({ control: new Field({ value: null }), fetchChoices: vi.fn(async () => answer) });
+      await settle();
+      await openMenu(wrapper);
+      expect(notice()?.textContent?.trim()).toBe('Showing 3 of 12 matches, refine the search.');
+
+      answer = MANY.slice(0, 3);
+      await type(wrapper, 'S');
+      expect(notice()).toBeNull();
+
+      answer = { choices: MANY.slice(0, 3), total: 12 };
+      await type(wrapper, 'St');
+      expect(notice()).not.toBeNull();
+      answer = { choices: MANY.slice(0, 3), total: 3 };
+      await type(wrapper, 'Sto');
+      expect(notice()).toBeNull();
+    });
+
+    it('keeps the notice after a rejected fetch, with the choices it describes', async () => {
+      silenceRejections();
+      let reject = false;
+      const fetchChoices = vi.fn(async () => {
+        if (reject) throw new Error('server unavailable');
+        return { choices: MANY.slice(0, 3), total: 12 };
+      });
+      const wrapper = mountAttached({ control: new Field({ value: null }), fetchChoices });
+      await settle();
+      await openMenu(wrapper);
+      reject = true;
+      await type(wrapper, 'S');
+
+      expect(notice()?.textContent?.trim()).toBe('Showing 3 of 12 matches, refine the search.');
+    });
+
+    it('drops the notice for a search text shorter than minQueryLength', async () => {
+      const wrapper = mountAttached({
+        control: new Field({ value: null }),
+        fetchChoices: pagedFetch('at once'),
+        minQueryLength: 2,
+      });
+      await settle();
+      await type(wrapper, 'St');
+      expect(notice()).not.toBeNull();
+
+      await type(wrapper, 'S');
+      expect(notice()).toBeNull();
+    });
+
+    it('shows no notice in a menu without options', async () => {
+      const fetchChoices = vi.fn(async () => ({ choices: [], total: 3 }));
+      const wrapper = mountAttached({ control: new Field({ value: null }), fetchChoices });
+      await settle();
+      await openMenu(wrapper);
+
+      expect(document.querySelector('.v-overlay-container .df-select-no-data')).not.toBeNull();
+      expect(notice()).toBeNull();
+    });
+
+    it('shows the notice in a taggable select', async () => {
+      const wrapper = mountAttached({
+        control: new Field({ value: null }),
+        allowTags: true,
+        fetchChoices: pagedFetch('at once'),
+      });
+      await settle();
+      await type(wrapper, 'Stop');
+
+      expect(notice()?.textContent?.trim()).toBe('Showing 5 of 12 matches, refine the search.');
+    });
+
+    it('takes the choices of a page answering the ids of the value', async () => {
+      const control = new Field<number[] | null>({ value: [7, 9] });
+      const wrapper = mountAttached({ control, multiple: true, fetchChoices: pagedFetch('next macrotask') });
+      await settle();
+
+      expect(chipTexts(wrapper)).toEqual(['Stop 7', 'Stop 9']);
+      expect(control.value).toEqual([7, 9]);
     });
   });
 
