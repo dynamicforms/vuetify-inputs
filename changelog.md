@@ -14,6 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   refine the search." (translatable `ChoicesShown`; with `totalCapped` "… of more than {total} …", translatable
   `ChoicesShownCapped`). The notice is a disabled option that a click, Enter, Tab and the arrow keys never pick.
 
+### Fixed
+
+- `df-select`: with `fetchChoices`, the menu shows the choices answered for the search text as the function matched
+  them; chosen choices the answer did not return are left out of the menu. The select filtered the answer by the search
+  text, dropping choices the function matched otherwise, e.g. by words in another order.
+
 ## [0.17.6] - 2026-12-03
 
 ### Changed

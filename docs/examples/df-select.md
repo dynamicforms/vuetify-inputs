@@ -152,8 +152,11 @@ When using the `fetchChoices` prop instead of static `choices`, the component:
    outside the component, also when the field is read-only. With an empty value (`null`, or an empty array of a
    multiple select), the setup call passes `null` as idValue and expects the unfiltered choices back.
 
-The menu lists the choices a search text call returns in their order; the choices of the value that the call did not
-return come before them.
+The menu lists the choices a search text call returns in their order: the function decides which choices match, e.g.
+by words in any order or by other fields, and the select does not filter them by the search text. The choices of the
+value that the call did not return come before them while the search text is empty, and are left out of the menu
+otherwise. While a search text waits for `fetchDebounce` or for its call, and after its call rejects, the menu shows the
+loaded choices whose text contains the search text.
 
 Until that call resolves, no chip shows the ids. Once it has resolved, an id the call returned no choice for is shown
 with a choice whose text is the id, as with static `choices`. The value is unchanged either way. A call that rejects is
@@ -195,17 +198,18 @@ interface SelectChoicesPage {
 }
 ```
 
-The select takes `choices` as it takes a list. While the page of the last search text call holds fewer choices than
-`total`, the menu ends with a notice: "Showing {shown} of {total} matches, refine the search." (translatable
-`ChoicesShown`), or with `totalCapped` "Showing {shown} of more than {total} matches, refine the search."
-(translatable `ChoicesShownCapped`); `shown` is the number of `choices`. The notice is an option with
+The select takes `choices` as it takes a list. While the menu shows the page answered for the search text and the page
+holds fewer choices than `total`, the menu ends with a notice: "Showing {shown} of {total} matches, refine the
+search." (translatable `ChoicesShown`), or with `totalCapped` "Showing {shown} of more than {total} matches, refine
+the search." (translatable `ChoicesShownCapped`); `shown` is the number of `choices`. The notice is an option with
 `aria-disabled="true"` and no `tabindex`, shown in a muted colour: a click, Enter, Tab, the first match the typed text
 highlights and the arrow keys never reach or pick it. A menu without options shows no notice.
 
-The notice goes once a search text call answers a list, or a page whose `total` is not larger than its `choices`, and
-once a search text shorter than `minQueryLength` drops the fetched choices. A call that rejects leaves it with the
-choices it describes. A call that loads the choices for the value's ids may answer a page too; only its `choices` are
-taken.
+The notice is hidden while a changed search text waits for `fetchDebounce` or for its call, and after that call
+rejects. It goes once a search text call answers a list, or a page whose `total` is not larger than its `choices`, and
+once a search text shorter than `minQueryLength` drops the fetched choices. A call that rejects for the search text the
+page answered leaves the notice with the choices it describes. A call that passes the value's ids as idValue may answer
+a page too; only its `choices` are taken.
 
 The demo's server answers the first 8 of the 40 stops that match the search text after 300 ms:
 

@@ -2849,7 +2849,7 @@ describe('DfSelect', () => {
       expect(notice()).toBeNull();
     });
 
-    it('keeps the notice after a rejected fetch, with the choices it describes', async () => {
+    it('keeps the notice after a rejected fetch for the search text of the page', async () => {
       silenceRejections();
       let reject = false;
       const fetchChoices = vi.fn(async () => {
@@ -2858,11 +2858,81 @@ describe('DfSelect', () => {
       });
       const wrapper = mountAttached({ control: new Field({ value: null }), fetchChoices });
       await settle();
+      await type(wrapper, 'S');
+      await press(input(wrapper), 'Escape');
+      expect(fetchChoices).toHaveBeenLastCalledWith('S', undefined);
+      reject = true;
+      const calls = fetchChoices.mock.calls.length;
+      await openMenu(wrapper);
+
+      expect(fetchChoices.mock.calls.length).toBe(calls + 1);
+      expect(optionTexts()).toEqual(['Stop 1', 'Stop 2', 'Stop 3']);
+      expect(notice()?.textContent?.trim()).toBe('Showing 3 of 12 matches, refine the search.');
+    });
+
+    it('hides the notice after a rejected fetch for another search text, and filters the page by it', async () => {
+      silenceRejections();
+      let reject = false;
+      const fetchChoices = vi.fn(async () => {
+        if (reject) throw new Error('server unavailable');
+        return { choices: MANY.slice(0, 5), total: 12 };
+      });
+      const wrapper = mountAttached({ control: new Field({ value: null }), fetchChoices });
+      await settle();
       await openMenu(wrapper);
       reject = true;
-      await type(wrapper, 'S');
+      await type(wrapper, 'Stop 2');
 
-      expect(notice()?.textContent?.trim()).toBe('Showing 3 of 12 matches, refine the search.');
+      expect(optionTexts()).toEqual(['Stop 2']);
+      expect(notice()).toBeNull();
+    });
+
+    it('hides the notice while a changed search text waits for its answer', async () => {
+      const fetchChoices = pagedFetch('delayed');
+      const wrapper = mountAttached({ control: new Field({ value: null }), fetchChoices, fetchDebounce: DEBOUNCE_MS });
+      await settle();
+      await type(wrapper, 'stop');
+      expect(notice()?.textContent?.trim()).toBe('Showing 5 of 12 matches, refine the search.');
+
+      input(wrapper).value = 'stop 1';
+      await wrapper.find(SEARCH_INPUT).trigger('input');
+      await flushPromises();
+      expect(optionTexts()).toEqual(['Stop 1']);
+      expect(notice()).toBeNull();
+      await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+      await flushPromises();
+      expect(notice()).toBeNull();
+
+      await settle();
+      expect(optionTexts()).toEqual(['Stop 1', 'Stop 10', 'Stop 11', 'Stop 12']);
+      expect(notice()).toBeNull();
+    });
+
+    it('leaves a chosen choice the answer for the search text did not return out of the menu', async () => {
+      const control = new Field<number[] | null>({ value: [12] });
+      const wrapper = mountAttached({ control, multiple: true, fetchChoices: pagedFetch('at once') });
+      await settle();
+      await type(wrapper, 'stop');
+
+      expect(chipTexts(wrapper)).toEqual(['Stop 12']);
+      expect(optionTexts()).toEqual(['Stop 1', 'Stop 2', 'Stop 3', 'Stop 4', 'Stop 5']);
+      expect(notice()?.textContent?.trim()).toBe('Showing 5 of 12 matches, refine the search.');
+    });
+
+    it('shows the choices answered for the search text unfiltered, in their order', async () => {
+      // the server matches the words of the search text in any order
+      const fetchChoices = vi.fn(async (query?: any) =>
+        query === '1 stop' ? { choices: [MANY[9], MANY[0]], total: 4 } : { choices: MANY.slice(0, 5), total: 12 },
+      );
+      const control = new Field<number | null>({ value: null });
+      const wrapper = mountAttached({ control, fetchChoices });
+      await settle();
+      await type(wrapper, '1 stop');
+
+      expect(optionTexts()).toEqual(['Stop 10', 'Stop 1']);
+      expect(notice()?.textContent?.trim()).toBe('Showing 2 of 4 matches, refine the search.');
+      await press(input(wrapper), 'Enter');
+      expect(control.value).toBe(10);
     });
 
     it('drops the notice for a search text shorter than minQueryLength', async () => {

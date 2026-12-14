@@ -13,6 +13,8 @@
       <div class="tag-value">Tag value: {{ String(tag) }}</div>
       <df-select v-model="capped" :fetch-choices="fetchCapped" label="Stop, counted up to 10" />
       <div class="capped-value">Capped value: {{ String(capped) }}</div>
+      <df-select v-model="refused" :fetch-choices="fetchOnce" label="Stop, refused after the first answer" />
+      <div class="refused-value">Refused value: {{ String(refused) }}</div>
     </template>
   </div>
 </template>
@@ -45,18 +47,22 @@ const stop = ref<number | null>(null);
 const stops = ref<number[]>([]);
 const tag = ref<number | string | null>(null);
 const capped = ref<number | null>(null);
+const refused = ref<number | null>(null);
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** A page of the stops matching `query`, or the stops of `idValue`, settled with the page's timing. */
+/**
+ * A page of the stops matching every word of `query` in any order, or the stops of `idValue`, settled with the page's
+ * timing.
+ */
 async function answer(query: string | undefined, idValue: unknown, cap?: number): Promise<SelectChoicesPage> {
   if (timing.value === 'macrotask') await wait(0);
   if (timing.value === 'delayed') await wait(DELAYED_MS);
   if (timing.value === 'rejected') throw new Error('The server refused the request');
   const ids = idValue == null ? null : Array.isArray(idValue) ? idValue : [idValue];
-  const search = (query ?? '').toLowerCase();
+  const words = (query ?? '').toLowerCase().split(/\s+/);
   const matches = allStops.filter((choice) =>
-    ids ? ids.includes(choice.id) : String(choice.text).toLowerCase().includes(search),
+    ids ? ids.includes(choice.id) : words.every((word) => String(choice.text).toLowerCase().includes(word)),
   );
   const choices = matches.slice(0, PAGE_SIZE);
   if (cap !== undefined && matches.length > cap) return { choices, total: cap, totalCapped: true };
@@ -65,4 +71,11 @@ async function answer(query: string | undefined, idValue: unknown, cap?: number)
 
 const fetchStops = (query?: string, idValue?: unknown) => answer(query, idValue);
 const fetchCapped = (query?: string, idValue?: unknown) => answer(query, idValue, 10);
+let answeredOnce = false;
+/** answers the first call, and rejects every later one */
+const fetchOnce = (query?: string, idValue?: unknown) => {
+  if (answeredOnce) return Promise.reject(new Error('The server refused the request'));
+  answeredOnce = true;
+  return answer(query, idValue);
+};
 </script>

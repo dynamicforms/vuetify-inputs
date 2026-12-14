@@ -31,6 +31,7 @@
     :menu-props="menuProps"
     :list-props="listProps"
     :search="autocompleteSearch"
+    :custom-filter="answerFilter"
     v-bind="{ ...withoutAutofocus(vuetifyBindings), ...inputAttrs(chipCount()) }"
     @update:search="onSearch"
     @update:menu="onUpdateMenu"
@@ -141,6 +142,7 @@ import {
   onBeforeUnmount,
   ref,
   shallowReactive,
+  shallowRef,
   toRefs,
   unref,
   useAttrs,
@@ -378,10 +380,31 @@ function noDataMessage(): RenderableValue {
 
 // the counts of the last query fetch answered with a page; null after one answered with a list or not fetched
 const fetchedPage = ref<ReturnType<typeof fetchedCounts>>(null);
-// the counts while the menu is to show a notice: the page holds fewer choices than its total
+// the search text of the last query fetch that answered, and the ids of its choices; null while the loaded choices
+// answer no search
+const answeredQuery = ref<string | null>(null);
+const answeredIds = shallowRef(new Set<any>());
+// The menu shows the choices fetchChoices answered for the search text: the server matches them, Vuetify's filter by
+// the search text does not apply to them. While the search text waits for its answer, Vuetify filters the loaded
+// choices.
+const showsAnswer = computed(
+  () =>
+    fetchesChoices() &&
+    !debouncePending.value &&
+    searching.value === 0 &&
+    answeredQuery.value === String(searchText.value ?? ''),
+);
+// Vuetify's filter for an answered search text: the answered choices match it, the chosen choices it did not return do
+// not; undefined is Vuetify's own filter
+const answerFilter = computed(() => {
+  if (!showsAnswer.value) return undefined;
+  const ids = answeredIds.value;
+  return (_value: string, _query: string, item?: { value: any }) => ids.has(item?.value);
+});
+// the counts while the menu is to show a notice: the menu shows a page that holds fewer choices than its total
 const shownCounts = computed(() => {
   const counts = fetchedPage.value;
-  return counts && fetchesChoices() && counts.total > counts.shown ? counts : null;
+  return counts && showsAnswer.value && counts.total > counts.shown ? counts : null;
 });
 
 function choicesNotice(counts: { shown: number; total: number; capped: boolean }): string {
@@ -1148,6 +1171,7 @@ function chosenIds(): any[] {
 function keepChosenChoices() {
   fetchCounterGlobal.value++;
   fetchedPage.value = null;
+  answeredQuery.value = null;
   const ids = chosenIds();
   setLoaded(loadedChoices.value.filter((choice) => ids.includes(choice.id)));
 }
@@ -1196,7 +1220,13 @@ async function fetchQuery(queryValue: any, idValue: any, chosenOnly = false): Pr
     const answer = await fetchChoices(queryValue, idValue);
     if (fetchCounter !== fetchCounterGlobal.value) return;
     const fetched = fetchedChoices(answer);
-    fetchedPage.value = chosenOnly ? null : fetchedCounts(answer);
+    // an answer for the ids of the value is not a page of the matches
+    const searchAnswer = !chosenOnly && isEmptyValue(idValue);
+    fetchedPage.value = searchAnswer ? fetchedCounts(answer) : null;
+    if (!chosenOnly) {
+      answeredQuery.value = String(queryValue ?? '');
+      answeredIds.value = new Set(fetched.map((choice) => choice.id));
+    }
     const ids = chosenOnly ? chosenIds() : [];
     const newChoices = chosenOnly ? fetched.filter((choice) => ids.includes(choice.id)) : fetched;
     // Taken after the fetch, from the chosen ids: choices resolveValueChoices() loaded while this call was in flight

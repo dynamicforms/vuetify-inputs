@@ -152,11 +152,65 @@ for (const timing of TIMINGS) {
 
     test('the notice goes once an answer holds all the matches', async ({ page }) => {
       await textInput(page, 'Stops').click();
-      await page.keyboard.type('stop 1');
+      await page.keyboard.type('stop');
+      await waitForAnswer(page, timing);
+      if (answers(timing)) await expect(notice(page)).toHaveText(NOTICE);
+      await page.keyboard.type(' 1');
       // "Stop 1", "Stop 10", "Stop 11" and "Stop 12": four matches, all on the page
       if (answers(timing)) await expect(options(page)).toHaveCount(4, { timeout: DELAYED_MS + 3000 });
       else await page.waitForTimeout(500);
       await expect(notice(page)).toHaveCount(0);
+    });
+
+    test('while a changed search text waits for its answer, the menu filters the page and shows no notice', async ({
+      page,
+    }) => {
+      await textInput(page, 'Stop').click();
+      await page.keyboard.type('stop');
+      await waitForAnswer(page, timing);
+      if (answers(timing)) await expect(notice(page)).toHaveText(NOTICE);
+      await page.keyboard.type(' 2');
+      if (timing === 'delayed') {
+        await expect(options(page)).toHaveText(['Stop 2']);
+        await expect(notice(page)).toHaveCount(0);
+      }
+      if (answers(timing)) {
+        await expect(options(page)).toHaveText(['Stop 2'], { timeout: DELAYED_MS + 3000 });
+      } else await page.waitForTimeout(500);
+      await expect(notice(page)).toHaveCount(0);
+    });
+
+    test('the menu shows the matches the server answers, words in any order', async ({ page }) => {
+      await textInput(page, 'Stop').click();
+      await page.keyboard.type('1 stop');
+      if (!answers(timing)) {
+        await page.waitForTimeout(500);
+        await expect(notice(page)).toHaveCount(0);
+        return;
+      }
+      await expect(options(page)).toHaveText(['Stop 1', 'Stop 10', 'Stop 11', 'Stop 12'], {
+        timeout: DELAYED_MS + 3000,
+      });
+      await page.keyboard.press('Enter');
+      await expect(value(page, 'stop-value')).toHaveText('Stop value: 1');
+    });
+
+    test('a refused call keeps the notice for the search text of the page and hides it for another', async ({
+      page,
+    }) => {
+      // the setup call is the one call answered
+      await openMenu(page, 'Stop, refused after the first answer', timing);
+      if (!answers(timing)) {
+        await expect(notice(page)).toHaveCount(0);
+        return;
+      }
+      await expect(options(page)).toHaveText(FIRST_PAGE);
+      await expect(notice(page)).toHaveText(NOTICE);
+
+      await page.keyboard.type('stop 3');
+      await expect(options(page)).toHaveText(['Stop 3']);
+      await expect(notice(page)).toHaveCount(0);
+      await page.keyboard.press('Escape');
     });
   });
 }
