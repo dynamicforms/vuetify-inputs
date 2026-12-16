@@ -20,9 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- An upload that returns after `df-file` or `df-image` was unmounted writes nothing into the field and its identifier
-  is deleted through `comms.delete`, as for an upload superseded by a clear. The identifier was written into the bound
-  control, which kept a temporary upload nobody touched.
+- An upload that runs when `df-file` or `df-image` unmounts without a bound `control` (`v-model` only) is superseded:
+  its identifier is deleted through `comms.delete`, as for an upload superseded by a clear. The identifier was left on
+  the backend without a field holding it. With a bound `control` the upload continues, keeps the control pending and
+  writes its identifier into the control unless a value is set on the control first.
 - A value set on the field in the same task in which the upload's answer arrives supersedes the upload, as a value set
   earlier does. The upload's identifier overwrote the value.
 - An upload that runs while another `control` is bound to the input writes nothing into either control and its

@@ -40,9 +40,15 @@ While no file is picked, the field shows the identifier it holds. The field labe
 identifier is part of the input's description.
 
 A started upload completes when the field is disabled while it runs: the identifier is still written into it and touched
-from then on. A later upload, a clear of the field, a value set on the field, another bound `control` or the unmount of
-the component while an upload runs supersedes that upload: it writes nothing into the field, and the identifier it
-returns is deleted through `comms.delete`.
+from then on. A later upload, a clear of the field, a value set on the field or another bound `control` while an upload
+runs supersedes that upload: it writes nothing into the field, and the identifier it returns is deleted through
+`comms.delete`.
+
+An upload that runs when the component unmounts continues where a `control` is bound: the control stays pending, and the
+identifier is written into the control (which becomes touched) and replaces a temporary upload the control held, as on
+a mounted field. A value set on the control before the upload returns supersedes it. The unmounted component does not
+touch the identifier: the form saves it, or the backend expires it. Without a `control` (`v-model` only), the unmount
+supersedes the upload.
 
 ## Saving While an Upload Runs
 
@@ -85,9 +91,9 @@ interface FileComms {
 
   /**
    * Called for a temporary upload the field clears or another upload replaces, and for an upload superseded
-   * before it returned (by another upload, a clear, a value set on the field or the unmount of the component). Throw
-   * FileGoneError if the backend already reports the identifier as gone; any other thrown error is treated as
-   * transient.
+   * before it returned (by another upload, a clear, a value set on the field, another bound control or, without a
+   * control, the unmount of the component). Throw FileGoneError if the backend already reports the identifier as
+   * gone; any other thrown error is treated as transient.
    * @param fileIdentifier The identifier that was returned by upload
    */
   delete: (fileIdentifier: string) => Promise<void>;

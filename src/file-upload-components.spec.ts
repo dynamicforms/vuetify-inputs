@@ -336,7 +336,60 @@ describe.each([
     );
 
     it.each(RESPONSE_TIMINGS)(
-      'an upload answered %s after the input is unmounted is deleted, and the form does not wait for it',
+      'an upload answered %s after the input bound to a control is unmounted is written into the control',
+      async (timing) => {
+        let unmounted!: () => void;
+        comms.upload = uploadAfter(new Promise<void>((resolve) => (unmounted = resolve)), timing);
+        const { form, control, submitted } = uploadForm();
+        const wrapper = mountInput({ control });
+        const rejections = collectUnhandledRejections();
+        await startPick(wrapper, file());
+
+        wrapper.unmount();
+        // the form saved after the unmount waits for the upload
+        expect(form.pending).toBe(true);
+        const saving = form.fields.save.execute();
+        unmounted();
+        await settleResponses();
+        await saving;
+
+        expect(await rejections.stop()).toEqual(isRejecting(timing) ? [expect.any(ServerError)] : []);
+        expect(form.pending).toBe(false);
+        expect(control.value).toBe(isRejecting(timing) ? null : 'file-id-1');
+        expect(submitted).toHaveBeenCalledExactlyOnceWith(
+          { name: 'Ada', file: isRejecting(timing) ? null : 'file-id-1' },
+          form,
+        );
+        expect(comms.delete).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each(RESPONSE_TIMINGS)(
+      'an upload answered %s after the unmount replaces the upload the control held and deletes it',
+      async (timing) => {
+        let unmounted!: () => void;
+        comms.upload = responder('immediate', nextId);
+        const { control } = uploadForm();
+        const wrapper = mountInput({ control });
+        await pickFile(wrapper, file());
+        expect(control.value).toBe('file-id-1');
+        comms.upload = uploadAfter(new Promise<void>((resolve) => (unmounted = resolve)), timing);
+        const rejections = collectUnhandledRejections();
+        await startPick(wrapper, file());
+
+        wrapper.unmount();
+        unmounted();
+        await settleResponses();
+
+        expect(await rejections.stop()).toEqual(isRejecting(timing) ? [expect.any(ServerError)] : []);
+        expect(control.value).toBe(isRejecting(timing) ? 'file-id-1' : 'file-id-2');
+        if (isRejecting(timing)) expect(comms.delete).not.toHaveBeenCalled();
+        else expect(comms.delete).toHaveBeenCalledExactlyOnceWith('file-id-1');
+      },
+    );
+
+    it.each(RESPONSE_TIMINGS)(
+      'an upload answered %s after a value is set on the control of the unmounted input is deleted',
       async (timing) => {
         let unmounted!: () => void;
         comms.upload = uploadAfter(new Promise<void>((resolve) => (unmounted = resolve)), timing);
@@ -344,16 +397,36 @@ describe.each([
         const wrapper = mountInput({ control });
         const rejections = collectUnhandledRejections();
         await startPick(wrapper, file());
-        expect(form.pending).toBe(true);
 
         wrapper.unmount();
-        unmounted();
+        control.value = existing;
         await flushPromises();
         expect(form.pending).toBe(false);
+        unmounted();
         await settleResponses();
 
         expect(await rejections.stop()).toEqual([]);
-        expect(control.value).toBeNull();
+        expect(control.value).toBe(existing);
+        if (isRejecting(timing)) expect(comms.delete).not.toHaveBeenCalled();
+        else expect(comms.delete).toHaveBeenCalledExactlyOnceWith('file-id-1');
+      },
+    );
+
+    it.each(RESPONSE_TIMINGS)(
+      'an upload answered %s after the input without a control is unmounted is deleted',
+      async (timing) => {
+        let unmounted!: () => void;
+        comms.upload = uploadAfter(new Promise<void>((resolve) => (unmounted = resolve)), timing);
+        const wrapper = mountInput({ modelValue: null });
+        const rejections = collectUnhandledRejections();
+        await startPick(wrapper, file());
+
+        wrapper.unmount();
+        unmounted();
+        await settleResponses();
+
+        expect(await rejections.stop()).toEqual([]);
+        expect(wrapper.emitted('update:modelValue')).toBeUndefined();
         if (isRejecting(timing)) expect(comms.delete).not.toHaveBeenCalled();
         else expect(comms.delete).toHaveBeenCalledExactlyOnceWith('file-id-1');
       },
