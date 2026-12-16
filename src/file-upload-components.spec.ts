@@ -287,7 +287,10 @@ describe.each([
       const form = new Form.Group({
         name: new Form.Field({ value: 'Ada' }),
         file: new Form.Field<string | null>({ value: null }),
-        save: new Form.Action({ actions: [new Form.SubmitAction((action) => action.parent, submitted)] }),
+        save: new Form.Action({
+          value: { defaultConfirm: true },
+          actions: [new Form.SubmitAction((action) => action.parent, submitted)],
+        }),
       });
       return { form, control: form.fields.file as Form.Field<string | null>, submitted };
     };
@@ -303,9 +306,11 @@ describe.each([
     const uploadAfter = (after: Promise<void>, timing: ResponseTiming) =>
       vi.fn(() => after.then(() => respond(timing, nextId())));
 
-    it.each(RESPONSE_TIMINGS)(
-      'a form saved while an upload runs, answered %s, sends the field the upload left',
-      async (timing) => {
+    it.each(
+      RESPONSE_TIMINGS.flatMap((timing) => (['click', 'Enter'] as const).map((gesture) => [timing, gesture] as const)),
+    )(
+      'a form saved while an upload runs, answered %s, by a %s on Save sends the field the upload left',
+      async (timing, gesture) => {
         let startSave!: () => void;
         comms.upload = uploadAfter(new Promise<void>((resolve) => (startSave = resolve)), timing);
         const { form, control, submitted } = uploadForm();
@@ -313,9 +318,9 @@ describe.each([
         const rejections = collectUnhandledRejections();
 
         await startPick(wrapper, file());
-        expect(form.pending).toBe(true);
-        expect(form.fields.save.executable).toBe(false);
-        const saving = form.fields.save.execute();
+        // the upload does not disable Save: the submit waits for it
+        expect(form.fields.save.executable).toBe(true);
+        const saving = gesture === 'click' ? form.fields.save.execute() : form.confirm();
         startSave();
         await settleResponses();
         const result = await saving;

@@ -11,7 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `df-file` and `df-image` keep the bound `control` pending with vue-forms' `keepPending()` until the identifier is
   written into the field or the upload fails. The form is `pending` meanwhile, so `settled()` waits for the upload and
-  a `SubmitAction` sends the uploaded identifier instead of the value the field held before the upload.
+  a `SubmitAction` sends the uploaded identifier instead of the value the field held before the upload. The upload
+  does not disable the save button: a click or Enter during the upload starts the submit, which waits for it.
 
 ### Changed
 

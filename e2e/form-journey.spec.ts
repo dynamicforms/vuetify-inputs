@@ -135,9 +135,10 @@ test('a user fills in, corrects and submits a form with every component', async 
   expect(expected).toMatchObject({ name: '', email: '', age: null, fee: 10, country: null, languages: [] });
   expect(expected).toMatchObject({ ticket: 'standard', topics: [], notes: NOTES });
 
-  // nothing is touched yet: no field shows an error, although several are invalid
+  // nothing is touched yet: no field shows an error, although several are invalid; Register stays enabled, a submit
+  // of the invalid form would show every error and send nothing
   await expect(form(page).locator('.v-input--error')).toHaveCount(0);
-  await expect(form(page).getByRole('button', { name: 'Register' })).toBeDisabled();
+  await expect(form(page).getByRole('button', { name: 'Register' })).toBeEnabled();
 
   // name, then a mistyped email: its error shows once the user leaves it, not while typing
   await textInput(page, 'Full name').click();
@@ -428,28 +429,40 @@ test('a user fills in, corrects and submits a form with every component', async 
   // submit: the submitted value holds every field as the user left it
   const register = form(page).getByRole('button', { name: 'Register' });
   await expect(register).toBeEnabled();
-  // a CV picked again just before the submit: Register is disabled until its upload has written the identifier
-  // the button's states are recorded as they change: the upload ends sooner than a poll of the button could follow
-  await register.evaluate((button) => {
+  // Register during an upload waits and submits the new CV: a CV is picked again and Register is clicked in the same
+  // task, so the click lands while the upload (100 ms in the demo) runs. The pick leaves Register enabled; the click
+  // disables it while the submit waits for the upload and runs, and the submitted value holds the new CV.
+  const cvInput = form(page).locator('.df-input-wrapper:has(.v-file-input) input[type="file"]');
+  const atClick = await cvInput.evaluate(async (input, button) => {
     const states: boolean[] = [];
     (window as unknown as { registerDisabled: boolean[] }).registerDisabled = states;
     new MutationObserver(() => states.push((button as HTMLButtonElement).disabled)).observe(button, {
       attributes: true,
       attributeFilter: ['disabled'],
     });
-  });
-  const cvLast = await openFileChooser(page, '.form-journey .df-input-wrapper:has(.v-file-input)');
-  await cvLast.setFiles({ name: 'cv-final.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 cv') });
+    const picked = new DataTransfer();
+    picked.items.add(new File(['%PDF-1.4 cv'], 'cv-final.pdf', { type: 'application/pdf' }));
+    (input as HTMLInputElement).files = picked.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    // one macrotask: Vue renders the pick, the upload is still running
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const state = {
+      uploading: input.closest('.df-input-wrapper')!.querySelector('[role="progressbar"]') !== null,
+      disabled: (button as HTMLButtonElement).disabled,
+    };
+    (button as HTMLButtonElement).click();
+    return state;
+  }, await register.elementHandle());
+  expect(atClick).toEqual({ uploading: true, disabled: false });
+  expected.cv = 'files/cv-final.pdf';
+  // the output reads 'nothing submitted' until the submit has waited for the upload
+  await expect(form(page).locator('.journey-submitted')).not.toHaveText('nothing submitted');
+  expect(JSON.parse((await form(page).locator('.journey-submitted').textContent()) ?? 'null')).toEqual(expected);
   await expect(register).toBeEnabled();
   expect(await page.evaluate(() => (window as unknown as { registerDisabled: boolean[] }).registerDisabled)).toEqual([
     true,
     false,
   ]);
-  expected.cv = 'files/cv-final.pdf';
-  await register.click();
-  await expect
-    .poll(async () => JSON.parse((await form(page).locator('.journey-submitted').textContent()) ?? 'null'))
-    .toEqual(expected);
   expect(Object.keys(expected).sort()).toEqual(Object.keys(await currentValue(page)).sort());
   expect(pageErrors).toEqual([]);
 });

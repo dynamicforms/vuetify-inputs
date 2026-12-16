@@ -48,12 +48,13 @@ returns is deleted through `comms.delete`.
 
 Where a `control` is bound, the component keeps the control pending with vue-forms'
 [`keepPending()`](:vue-forms:/api/field-base.html#keeppending-promise-promise-p) from the pick until the identifier is
-written into the field or the upload fails. Meanwhile the control and every container above it are `busy` and `pending`,
+written into the field or the upload fails. Meanwhile the control and every container above it are `pending`,
 `settled()` of the form waits for the upload, and a
 [`SubmitAction`](:vue-forms:/api/action.html#submitaction-target-handler-options) on the form waits for it before it
-sends the value, so the saved record holds the uploaded identifier. The save button of a `SubmitAction` is disabled
-meanwhile, and Enter in a dialog does not run it. A failed upload ends the wait and the field keeps the value it had. A
-superseded upload ends the wait when it is superseded.
+sends the value, so the saved record holds the uploaded identifier. With the default `invalid` `'touch'` the upload does
+not disable the save button: a click or Enter during the upload starts the submit, which waits for the upload and sends
+the uploaded identifier. A failed upload ends the wait and the field keeps the value it had. A superseded upload ends
+the wait when it is superseded.
 
 ## Temporary Uploads
 
@@ -84,8 +85,9 @@ interface FileComms {
 
   /**
    * Called for a temporary upload the field clears or another upload replaces, and for an upload superseded
-   * before it returned (by another upload, a clear, a value set on the field or the unmount of the component). Throw FileGoneError if the backend already reports the identifier as gone; any other
-   * thrown error is treated as transient.
+   * before it returned (by another upload, a clear, a value set on the field or the unmount of the component). Throw
+   * FileGoneError if the backend already reports the identifier as gone; any other thrown error is treated as
+   * transient.
    * @param fileIdentifier The identifier that was returned by upload
    */
   delete: (fileIdentifier: string) => Promise<void>;
