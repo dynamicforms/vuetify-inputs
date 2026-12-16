@@ -40,9 +40,9 @@ While no file is picked, the field shows the identifier it holds. The field labe
 identifier is part of the input's description.
 
 A started upload completes when the field is disabled while it runs: the identifier is still written into it and touched
-from then on. A later upload, a clear of the field, a value set on the field or the unmount of the component while an
-upload runs supersedes that upload: it writes nothing into the field, and the identifier it returns is deleted through
-`comms.delete`.
+from then on. A later upload, a clear of the field, a value set on the field, another bound `control` or the unmount of
+the component while an upload runs supersedes that upload: it writes nothing into the field, and the identifier it
+returns is deleted through `comms.delete`.
 
 ## Saving While an Upload Runs
 

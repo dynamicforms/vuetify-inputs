@@ -213,14 +213,42 @@ describe('useFileUpload', () => {
       const { value, upload, currentFile } = setup({ comms });
 
       const running = upload(file('a'));
-      value.value = 'other';
-      await nextTick();
+      // the value is set in the same task as the answer arrives, before any watcher flush
       answer.resolve('id-a');
+      value.value = 'other';
       await running;
 
       expect(value.value).toBe('other');
       expect(currentFile.value).toBeNull();
       expect(comms.delete).toHaveBeenCalledWith('id-a');
+    });
+
+    it('writes nothing into either control when the bound control is replaced while an upload runs', async () => {
+      const comms = makeComms(idFromName);
+      const answer = deferred<string>();
+      comms.upload = vi.fn(() => answer.promise);
+      const first = new Form.Field<string | null>({ value: null });
+      const second = new Form.Field<string | null>({ value: null });
+      const bound = ref(first);
+      const value = computed({ get: () => bound.value.value, set: (v) => (bound.value.value = v) });
+      const { upload } = useFileUpload({
+        value,
+        touched: ref(false),
+        comms: () => comms,
+        touchInterval: () => undefined,
+        control: () => bound.value,
+      });
+
+      const running = upload(file('a'));
+      expect(first.pending).toBe(true);
+      bound.value = second;
+      await vi.advanceTimersByTimeAsync(0);
+      expect([first.pending, second.pending]).toEqual([false, false]);
+      answer.resolve('id-a');
+      await running;
+
+      expect([first.value, second.value]).toEqual([null, null]);
+      expect(comms.delete).toHaveBeenCalledExactlyOnceWith('id-a');
     });
 
     it('forgets the uploaded file once a value is set on the field', async () => {

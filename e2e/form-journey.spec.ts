@@ -429,9 +429,22 @@ test('a user fills in, corrects and submits a form with every component', async 
   const register = form(page).getByRole('button', { name: 'Register' });
   await expect(register).toBeEnabled();
   // a CV picked again just before the submit: Register is disabled until its upload has written the identifier
+  // the button's states are recorded as they change: the upload ends sooner than a poll of the button could follow
+  await register.evaluate((button) => {
+    const states: boolean[] = [];
+    (window as unknown as { registerDisabled: boolean[] }).registerDisabled = states;
+    new MutationObserver(() => states.push((button as HTMLButtonElement).disabled)).observe(button, {
+      attributes: true,
+      attributeFilter: ['disabled'],
+    });
+  });
   const cvLast = await openFileChooser(page, '.form-journey .df-input-wrapper:has(.v-file-input)');
   await cvLast.setFiles({ name: 'cv-final.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 cv') });
-  await expect(register).toBeDisabled();
+  await expect(register).toBeEnabled();
+  expect(await page.evaluate(() => (window as unknown as { registerDisabled: boolean[] }).registerDisabled)).toEqual([
+    true,
+    false,
+  ]);
   expected.cv = 'files/cv-final.pdf';
   await register.click();
   await expect

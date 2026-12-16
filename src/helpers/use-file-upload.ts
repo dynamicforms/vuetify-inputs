@@ -23,9 +23,9 @@ export interface FileUploadOptions {
  * form), is neither touched nor deleted.
  *
  * Only the latest upload writes into the value. An upload superseded by another upload, a clear, a value set on the
- * field or the unmount of the component while it runs writes nothing, and the identifier it returns is deleted. A
- * touch that rejects with a {@link FileGoneError} clears the field only while the value still holds the touched
- * identifier.
+ * field, another bound `control` or the unmount of the component while it runs writes nothing, and the identifier it
+ * returns is deleted. A touch that rejects with a {@link FileGoneError} clears the field only while the value still
+ * holds the touched identifier.
  *
  * The latest upload keeps the bound `control` pending with `keepPending()` until it has written its identifier into
  * the value or failed, so `settled()` of the form waits for it and a `SubmitAction` sends the identifier. A superseded
@@ -74,13 +74,29 @@ export function useFileUpload({ value, touched, comms, touchInterval, control }:
     value.value = null;
   }
 
-  // a value set on the field from outside supersedes an upload in flight and the file shown for the last one
-  watch(value, (newValue) => {
-    if (inFlight || (currentFile.value && newValue !== ownUpload.value)) {
+  // a value set on the field from outside supersedes an upload in flight and the file shown for the last one; the
+  // watch is synchronous, so a write in the same task as the upload's answer is not overwritten by the answer
+  watch(
+    value,
+    (newValue) => {
+      if (inFlight || (currentFile.value && newValue !== ownUpload.value)) {
+        uploadSeq++;
+        stopUpload();
+      }
+    },
+    { flush: 'sync' },
+  );
+
+  // another bound control supersedes an upload in flight: the control it started on stops waiting for it
+  watch(
+    control,
+    () => {
+      if (!inFlight) return;
       uploadSeq++;
       stopUpload();
-    }
-  });
+    },
+    { flush: 'sync' },
+  );
 
   async function upload(file: File) {
     const seq = ++uploadSeq;
