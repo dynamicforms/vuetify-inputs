@@ -1,7 +1,7 @@
 {
   "name": "@dynamicforms/vuetify-inputs",
   "private": false,
-  "version": "0.17.6",
+  "version": "0.17.7",
   "type": "module",
   "description": "Vuetify input components with guaranteed visual consistency across all form fields — unified density/variant system, globally configurable, with inline mode for table cells. Built for @dynamicforms/vue-forms.",
   "author": "Jure Erznožnik <jure.erznoznik@velis.si>",
@@ -55,7 +55,7 @@
   },
   "peerDependencies": {
     "@dynamicforms/translatable": "^0.3.0",
-    "@dynamicforms/vue-forms": "^3.0.0-alpha.3",
+    "@dynamicforms/vue-forms": "^3.0.0-alpha.8",
     "@tiptap/core": "^3.30.2",
     "@tiptap/extension-image": "^3.30.2",
     "@tiptap/extension-link": "^3.30.2",

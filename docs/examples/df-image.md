@@ -38,7 +38,8 @@ The same URL is passed to `comms.delete`
 and `comms.touch`, and is stored in the form data when using DynamicForms.
 
 Otherwise df-file's [FileComms interface](/examples/df-file#filecomms-interface), its rules for an upload that runs
-while the field is disabled or is superseded ([value format](/examples/df-file#value-format)),
+while the field is disabled or is superseded ([value format](/examples/df-file#value-format)), the wait of a form saved
+while an upload runs ([saving while an upload runs](/examples/df-file#saving-while-an-upload-runs)),
 [temporary uploads](/examples/df-file#temporary-uploads) and
 [upload progress and `FileGoneError` handling](/examples/df-file#upload-progress) apply unchanged, with the URL in place
 of the file identifier. A `FileGoneError` from a touch also clears the preview. `getDownloadUrl` is not used.

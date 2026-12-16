@@ -40,8 +40,20 @@ While no file is picked, the field shows the identifier it holds. The field labe
 identifier is part of the input's description.
 
 A started upload completes when the field is disabled while it runs: the identifier is still written into it and touched
-from then on. A later upload, a clear of the field or a value set on the field while an upload runs supersedes that
-upload: it writes nothing into the field, and the identifier it returns is deleted through `comms.delete`.
+from then on. A later upload, a clear of the field, a value set on the field or the unmount of the component while an
+upload runs supersedes that upload: it writes nothing into the field, and the identifier it returns is deleted through
+`comms.delete`.
+
+## Saving While an Upload Runs
+
+Where a `control` is bound, the component keeps the control pending with vue-forms'
+[`keepPending()`](:vue-forms:/api/field-base.html#keeppending-promise-promise-p) from the pick until the identifier is
+written into the field or the upload fails. Meanwhile the control and every container above it are `busy` and `pending`,
+`settled()` of the form waits for the upload, and a
+[`SubmitAction`](:vue-forms:/api/action.html#submitaction-target-handler-options) on the form waits for it before it
+sends the value, so the saved record holds the uploaded identifier. The save button of a `SubmitAction` is disabled
+meanwhile, and Enter in a dialog does not run it. A failed upload ends the wait and the field keeps the value it had. A
+superseded upload ends the wait when it is superseded.
 
 ## Temporary Uploads
 
@@ -72,7 +84,7 @@ interface FileComms {
 
   /**
    * Called for a temporary upload the field clears or another upload replaces, and for an upload superseded
-   * before it returned. Throw FileGoneError if the backend already reports the identifier as gone; any other
+   * before it returned (by another upload, a clear, a value set on the field or the unmount of the component). Throw FileGoneError if the backend already reports the identifier as gone; any other
    * thrown error is treated as transient.
    * @param fileIdentifier The identifier that was returned by upload
    */

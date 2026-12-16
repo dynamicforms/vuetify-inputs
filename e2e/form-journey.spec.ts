@@ -428,6 +428,11 @@ test('a user fills in, corrects and submits a form with every component', async 
   // submit: the submitted value holds every field as the user left it
   const register = form(page).getByRole('button', { name: 'Register' });
   await expect(register).toBeEnabled();
+  // a CV picked again just before the submit: Register is disabled until its upload has written the identifier
+  const cvLast = await openFileChooser(page, '.form-journey .df-input-wrapper:has(.v-file-input)');
+  await cvLast.setFiles({ name: 'cv-final.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 cv') });
+  await expect(register).toBeDisabled();
+  expected.cv = 'files/cv-final.pdf';
   await register.click();
   await expect
     .poll(async () => JSON.parse((await form(page).locator('.journey-submitted').textContent()) ?? 'null'))

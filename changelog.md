@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.17.7] - 2026-12-16
+
+### Added
+
+- `df-file` and `df-image` keep the bound `control` pending with vue-forms' `keepPending()` until the identifier is
+  written into the field or the upload fails. The form is `pending` meanwhile, so `settled()` waits for the upload and
+  a `SubmitAction` sends the uploaded identifier instead of the value the field held before the upload.
+
+### Changed
+
+- Peer dependency `@dynamicforms/vue-forms` `^3.0.0-alpha.8`, the first version with `keepPending()`.
+
+### Fixed
+
+- An upload that returns after `df-file` or `df-image` was unmounted writes nothing into the field and its identifier
+  is deleted through `comms.delete`, as for an upload superseded by a clear. The identifier was written into the bound
+  control and never deleted.
+
 ## [0.17.6] - 2026-12-03
 
 ### Changed

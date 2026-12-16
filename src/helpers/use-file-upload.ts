@@ -22,9 +22,14 @@ export interface FileUploadOptions {
  * upload replaces it. An identifier the field was given, or one that became the control's `originalValue` (a saved
  * form), is neither touched nor deleted.
  *
- * Only the latest upload writes into the value. An upload superseded by another upload, a clear or a value set on the
- * field while it runs writes nothing, and the identifier it returns is deleted. A touch that rejects with a
- * {@link FileGoneError} clears the field only while the value still holds the touched identifier.
+ * Only the latest upload writes into the value. An upload superseded by another upload, a clear, a value set on the
+ * field or the unmount of the component while it runs writes nothing, and the identifier it returns is deleted. A
+ * touch that rejects with a {@link FileGoneError} clears the field only while the value still holds the touched
+ * identifier.
+ *
+ * The latest upload keeps the bound `control` pending with `keepPending()` until it has written its identifier into
+ * the value or failed, so `settled()` of the form waits for it and a `SubmitAction` sends the identifier. A superseded
+ * upload stops keeping it pending when it is superseded: the form does not wait for an identifier it will not hold.
  */
 export function useFileUpload({ value, touched, comms, touchInterval, control }: FileUploadOptions) {
   const settings = useSettings();
@@ -44,6 +49,8 @@ export function useFileUpload({ value, touched, comms, touchInterval, control }:
 
   let uploadSeq = 0;
   let inFlight = false;
+  // stops keeping the bound control pending for the upload in flight
+  let endTracked = () => {};
 
   function deleteIgnoringGone(id: string): Promise<void> {
     return comms()
@@ -54,6 +61,7 @@ export function useFileUpload({ value, touched, comms, touchInterval, control }:
   }
 
   function stopUpload() {
+    endTracked();
     inFlight = false;
     currentFile.value = null;
     progress.value = 0;
@@ -76,6 +84,12 @@ export function useFileUpload({ value, touched, comms, touchInterval, control }:
 
   async function upload(file: File) {
     const seq = ++uploadSeq;
+    endTracked();
+    void control()?.keepPending(
+      new Promise<void>((resolve) => {
+        endTracked = resolve;
+      }),
+    );
     inFlight = true;
     currentFile.value = file;
     progress.value = -1;
@@ -100,6 +114,7 @@ export function useFileUpload({ value, touched, comms, touchInterval, control }:
     progress.value = 100;
     // a picked file concludes the edit: the file dialog and a drop have no blur of the field
     touched.value = true;
+    endTracked();
     if (replaced && replaced !== id) deleteIgnoringGone(replaced);
   }
 
@@ -129,7 +144,14 @@ export function useFileUpload({ value, touched, comms, touchInterval, control }:
         });
     }, interval);
   });
-  onBeforeUnmount(stopTouching);
+  onBeforeUnmount(() => {
+    stopTouching();
+    // an upload that returns after the unmount deletes its file: no component is left to show or clear it
+    if (inFlight) {
+      uploadSeq++;
+      stopUpload();
+    }
+  });
 
   return { currentFile, progress, loading, upload, clear };
 }

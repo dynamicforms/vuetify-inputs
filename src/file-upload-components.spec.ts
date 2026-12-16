@@ -1,11 +1,11 @@
 import Form from '@dynamicforms/vue-forms';
-import { mount, type VueWrapper } from '@vue/test-utils';
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import DfFile from '@/df-file.vue';
 import DfImage from '@/df-image.vue';
 import { FileComms, FileGoneError } from '@/helpers';
-import { makeComms, pickFile, pngFile, touchGone } from '@/test-utils/files';
+import { fileList, makeComms, pickFile, pngFile, touchGone } from '@/test-utils/files';
 import {
   collectUnhandledRejections,
   isRejecting,
@@ -13,6 +13,7 @@ import {
   RESOLVING_TIMINGS,
   respond,
   responder,
+  type ResponseTiming,
   RESPONSE_TIMINGS,
   ServerError,
   settleResponses,
@@ -279,6 +280,102 @@ describe.each([
       await vi.advanceTimersByTimeAsync(2_000);
       expect(comms.touch).not.toHaveBeenCalled();
     });
+
+    /** a form whose `file` member the input is bound to; its save action submits the form */
+    const uploadForm = () => {
+      const submitted = vi.fn((value: unknown) => value);
+      const form = new Form.Group({
+        name: new Form.Field({ value: 'Ada' }),
+        file: new Form.Field<string | null>({ value: null }),
+        save: new Form.Action({ actions: [new Form.SubmitAction((action) => action.parent, submitted)] }),
+      });
+      return { form, control: form.fields.file as Form.Field<string | null>, submitted };
+    };
+
+    /** picks `file` without letting the upload it starts answer */
+    const startPick = async (wrapper: VueWrapper<any>, picked: File) => {
+      const input = wrapper.find('input[type="file"]');
+      Object.defineProperty(input.element, 'files', { value: fileList([picked]), configurable: true });
+      await input.trigger('change');
+    };
+
+    /** an upload that answers with `timing` once `after` has resolved */
+    const uploadAfter = (after: Promise<void>, timing: ResponseTiming) =>
+      vi.fn(() => after.then(() => respond(timing, nextId())));
+
+    it.each(RESPONSE_TIMINGS)(
+      'a form saved while an upload runs, answered %s, sends the field the upload left',
+      async (timing) => {
+        let startSave!: () => void;
+        comms.upload = uploadAfter(new Promise<void>((resolve) => (startSave = resolve)), timing);
+        const { form, control, submitted } = uploadForm();
+        const wrapper = mountInput({ control });
+        const rejections = collectUnhandledRejections();
+
+        await startPick(wrapper, file());
+        expect(form.pending).toBe(true);
+        expect(form.fields.save.executable).toBe(false);
+        const saving = form.fields.save.execute();
+        startSave();
+        await settleResponses();
+        const result = await saving;
+
+        expect(await rejections.stop()).toEqual(isRejecting(timing) ? [expect.any(ServerError)] : []);
+        expect(submitted).toHaveBeenCalledExactlyOnceWith(
+          { name: 'Ada', file: isRejecting(timing) ? null : 'file-id-1' },
+          form,
+        );
+        expect(result).toMatchObject({ sent: { file: isRejecting(timing) ? null : 'file-id-1' } });
+        expect(form.pending).toBe(false);
+      },
+    );
+
+    it.each(RESPONSE_TIMINGS)(
+      'an upload answered %s after the input is unmounted is deleted, and the form does not wait for it',
+      async (timing) => {
+        let unmounted!: () => void;
+        comms.upload = uploadAfter(new Promise<void>((resolve) => (unmounted = resolve)), timing);
+        const { form, control } = uploadForm();
+        const wrapper = mountInput({ control });
+        const rejections = collectUnhandledRejections();
+        await startPick(wrapper, file());
+        expect(form.pending).toBe(true);
+
+        wrapper.unmount();
+        unmounted();
+        await flushPromises();
+        expect(form.pending).toBe(false);
+        await settleResponses();
+
+        expect(await rejections.stop()).toEqual([]);
+        expect(control.value).toBeNull();
+        if (isRejecting(timing)) expect(comms.delete).not.toHaveBeenCalled();
+        else expect(comms.delete).toHaveBeenCalledExactlyOnceWith('file-id-1');
+      },
+    );
+
+    it.each(RESPONSE_TIMINGS)(
+      'an upload answered %s after the user cleared the field is deleted, and the form does not wait for it',
+      async (timing) => {
+        let cleared!: () => void;
+        comms.upload = uploadAfter(new Promise<void>((resolve) => (cleared = resolve)), timing);
+        const { form, control } = uploadForm();
+        const wrapper = mountInput({ control });
+        const rejections = collectUnhandledRejections();
+        await startPick(wrapper, file());
+
+        await wrapper.findComponent({ name: 'VField' }).vm.$emit('click:clear');
+        cleared();
+        await flushPromises();
+        expect(form.pending).toBe(false);
+        await settleResponses();
+
+        expect(await rejections.stop()).toEqual([]);
+        expect(control.value).toBeNull();
+        if (isRejecting(timing)) expect(comms.delete).not.toHaveBeenCalled();
+        else expect(comms.delete).toHaveBeenCalledExactlyOnceWith('file-id-1');
+      },
+    );
 
     it.each(RESPONSE_TIMINGS)('an upload kept alive by a touch answered %s stays in the field', async (timing) => {
       comms.upload = responder('immediate', nextId);
