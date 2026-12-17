@@ -34,6 +34,7 @@ const states = {
   selectLoadedOptions: 'df-select: loaded choices menu with two-line options',
   selectLoadedMinQuery: 'df-select: loaded choices menu with the minimum query text',
   selectLoadedNoData: 'df-select: loaded choices menu with the no data text',
+  selectPageNotice: 'df-select: loaded choices menu with the notice of more matches',
   datetimePicker: 'df-datetime: picker open',
   colorPicker: 'df-color: picker open',
   colorPalette: 'df-color: hexagon palette open',
@@ -172,6 +173,15 @@ test('df-select with loaded choices: two-line options, minimum query text, no da
   await input.fill('xyz');
   await menu.getByText(NO_DATA_TEXT).waitFor(FETCH);
   check(states.selectLoadedNoData, await scan(page));
+});
+
+test('df-select with a page of the matches: the notice after the options', async ({ page }) => {
+  await open(page, 'df-select');
+  const input = page.locator('.select-paged .v-autocomplete input').first();
+  await input.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await input.click();
+  await page.locator('.v-overlay-container .v-overlay--active .df-select-choices-notice').waitFor(FETCH);
+  check(states.selectPageNotice, await scan(page));
 });
 
 test('df-datetime with the picker open', async ({ page }) => {

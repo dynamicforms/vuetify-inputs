@@ -32,6 +32,8 @@ translation function reads, such as the locale.
 | `ClearField` | `Clear {label}` | The accessible label of the clear button of `<df-select>`, `<df-color>`, `<df-date-time>`, `<df-file>`, `<df-image>` and `<df-rtf-editor>`; `label` is the field label's text |
 | `NoChoices` | `No choices` | `<df-select>`, the menu's text while it has no choices to show; `noDataText` replaces it |
 | `MinQuery` | `Type at least {count} characters` | `<df-select>` with `minQueryLength`, the menu's text while the search text is shorter; `count` is `minQueryLength`; `minQueryText` replaces it |
+| `ChoicesShown` | `Showing {shown} of {total} matches, refine the search.` | `<df-select>`, the notice after the options while a page `fetchChoices` answered holds fewer choices than its `total`; `shown` is the number of choices |
+| `ChoicesShownCapped` | `Showing {shown} of more than {total} matches, refine the search.` | `<df-select>`, the same notice for a page with `totalCapped` |
 | `Paragraph` | `Paragraph` | `<df-rtf-editor>` heading dropdown, "no heading" entry |
 | `Heading1`–`Heading6` | `Heading 1`–`Heading 6` | `<df-rtf-editor>` heading dropdown entries |
 | `Undo` / `Redo` | `Undo` / `Redo` | `<df-rtf-editor>` toolbar button tooltips |
