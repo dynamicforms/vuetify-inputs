@@ -40,6 +40,7 @@ TypeScript" sets the value from outside the select:
 - Search with filtering
 - A text in the menu when there are no choices to show, and a minimum length of the search text before choices are
   fetched for it
+- A notice after the options when `fetchChoices` answers fewer choices than there are matches
 - Choice text as plain text, markdown, HTML or a component
 
 ## Keyboard
@@ -81,7 +82,7 @@ In addition to [common props from InputBase](./input-base), this component suppo
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | choices | `SelectChoice[]` | `undefined` | Static list of choice options |
-| fetchChoices | `(query?: any, idValue?: any) => Promise<SelectChoice[]>` | `undefined` | Function to load choices dynamically |
+| fetchChoices | `(query?: any, idValue?: any) => Promise<SelectChoice[] \| SelectChoicesPage>` | `undefined` | Function to load choices dynamically. See [Dynamic Option Loading](#dynamic-option-loading) and [A page of the matches](#a-page-of-the-matches) |
 | multiple | `boolean` | `false` | Whether multiple selection is allowed |
 | allowTags | `boolean` | `false` | Whether custom values can be entered |
 | allowNull | `boolean` | `true` | Whether the user can empty the selection. With `false`, the select offers no clear button and no close on the last chip of a multiple select, the menu option of that chip does not deselect it, and Backspace and Delete in the input do not remove a single select's choice or the last chip; it selects no default, and an empty value stays empty until the user selects a choice |
@@ -151,8 +152,11 @@ When using the `fetchChoices` prop instead of static `choices`, the component:
    outside the component, also when the field is read-only. With an empty value (`null`, or an empty array of a
    multiple select), the setup call passes `null` as idValue and expects the unfiltered choices back.
 
-The menu lists the choices a search text call returns in their order; the choices of the value that the call did not
-return come before them.
+The menu lists the choices a search text call returns in their order: the function decides which choices match, e.g.
+by words in any order or by other fields, and the select does not filter them by the search text. The choices of the
+value that the call did not return come before them while the search text is empty, and are left out of the menu
+otherwise. While a search text waits for `fetchDebounce` or for its call, and after its call rejects, the menu shows the
+loaded choices whose text contains the search text.
 
 Until that call resolves, no chip shows the ids. Once it has resolved, an id the call returned no choice for is shown
 with a choice whose text is the id, as with static `choices`. The value is unchanged either way. A call that rejects is
@@ -178,6 +182,46 @@ const fetchChoices = async (query?: string, idValue?: any): Promise<SelectChoice
     text: item.name,
     icon: item.icon
   }));
+};
+```
+
+### A page of the matches
+
+`fetchChoices` may answer a `SelectChoicesPage` in place of the list: one page of the matches and the number of all of
+them.
+
+```typescript
+interface SelectChoicesPage {
+  choices: SelectChoice[];  // the choices the menu shows
+  total: number;            // the number of all matches
+  totalCapped?: boolean;    // total is a lower bound: the server stops counting there
+}
+```
+
+The select takes `choices` as it takes a list. While the menu shows the page answered for the search text and the page
+holds fewer choices than `total`, the menu ends with a notice: "Showing {shown} of {total} matches, refine the
+search." (translatable `ChoicesShown`), or with `totalCapped` "Showing {shown} of more than {total} matches, refine
+the search." (translatable `ChoicesShownCapped`); `shown` is the number of `choices`. The notice is an option with
+`aria-disabled="true"` and no `tabindex`, shown in a muted colour: a click, Enter, Tab, the first match the typed text
+highlights and the arrow keys never reach or pick it. A menu without options shows no notice.
+
+The notice is hidden while a changed search text waits for `fetchDebounce` or for its call, and after that call
+rejects. It goes once a search text call answers a list, or a page whose `total` is not larger than its `choices`, and
+once a search text shorter than `minQueryLength` drops the fetched choices. A call that rejects for the search text the
+page answered leaves the notice with the choices it describes. A call that passes the value's ids as idValue may answer
+a page too; only its `choices` are taken.
+
+The demo's server answers the first 8 of the 40 stops that match the search text after 300 ms:
+
+<select-paged/>
+
+```typescript
+const fetchChoices = async (query?: string, idValue?: any): Promise<SelectChoicesPage> => {
+  const response = await apiCall('/api/stops', { search: query, ids: idValue, limit: 8 });
+  return {
+    choices: response.data.results.map((item) => ({ id: item.id, text: item.name })),
+    total: response.data.count,
+  };
 };
 ```
 
@@ -281,5 +325,6 @@ const form = new Group({
 <script setup>
 import SelectBasic from '../components/select-basic.vue';
 import SelectAjax from '../components/select-ajax.vue';
+import SelectPaged from '../components/select-paged.vue';
 import SelectForm from '../components/select-form.vue';
 </script>

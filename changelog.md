@@ -5,10 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.17.7] - 2026-12-16
+## [0.17.7] - 2026-12-17
 
 ### Added
 
+- `df-select`: `fetchChoices` may answer a `SelectChoicesPage` (`{ choices, total, totalCapped? }`) in place of a list.
+  While the page holds fewer choices than `total`, the menu ends with a notice, "Showing {shown} of {total} matches,
+  refine the search." (translatable `ChoicesShown`; with `totalCapped` "… of more than {total} …", translatable
+  `ChoicesShownCapped`). The notice is a disabled option that a click, Enter, Tab and the arrow keys never pick.
 - `df-file` and `df-image` keep the bound `control` pending with vue-forms' `keepPending()` until the identifier is
   written into the field or the upload fails. The form is `pending` meanwhile, so `settled()` waits for the upload and
   a `SubmitAction` sends the uploaded identifier instead of the value the field held before the upload. The upload
@@ -20,6 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `df-select`: with `fetchChoices`, the menu shows the choices answered for the search text as the function matched
+  them; chosen choices the answer did not return are left out of the menu. The select filtered the answer by the search
+  text, dropping choices the function matched otherwise, e.g. by words in another order.
 - An upload that runs when `df-file` or `df-image` unmounts without a bound `control` (`v-model` only) is superseded:
   its identifier is deleted through `comms.delete`, as for an upload superseded by a clear. The identifier was left on
   the backend without a field holding it. With a bound `control` the upload continues, keeps the control pending and

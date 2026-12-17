@@ -16,10 +16,14 @@ What the components give assistive technology, and what the application sets up 
   chosen text, so this is how the chosen value is read on focus. Choice icons are hidden from assistive technology.
   The menu's text while it has no choices (`noDataText`, `minQueryText`, `Loading`) is a list item, not an option,
   in the menu's polite live region.
+  The notice after the options of a page with more matches (`ChoicesShown`, `ChoicesShownCapped`) is the listbox's
+  last option, with `aria-disabled="true"` and `aria-selected="false"` and without `tabindex`: a listbox owns only
+  options and groups, so the notice is an option that cannot be chosen, read in the menu's polite live region and by a
+  screen reader's reading mode; the arrow keys skip it.
 - Progress bars are named `Loading` (`df-select`) and `Uploading` (`df-file`, `df-image`).
 
 The strings the components add (`Date`, `Time`, `RemoveChoice`, `ClearField`, `NoChoices`, `MinQuery`,
-`Loading`, `Uploading`) are translation keys; see [Localisation](/examples/localisation).
+`ChoicesShown`, `ChoicesShownCapped`, `Loading`, `Uploading`) are translation keys; see [Localisation](/examples/localisation).
 
 ## States
 
