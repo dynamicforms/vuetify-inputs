@@ -55,7 +55,7 @@
   },
   "peerDependencies": {
     "@dynamicforms/translatable": "^0.3.0",
-    "@dynamicforms/vue-forms": "^3.0.0-alpha.3",
+    "@dynamicforms/vue-forms": "^3.0.0-alpha.8",
     "@tiptap/core": "^3.30.2",
     "@tiptap/extension-image": "^3.30.2",
     "@tiptap/extension-link": "^3.30.2",

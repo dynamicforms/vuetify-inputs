@@ -15,7 +15,8 @@ export class FileGoneError extends Error {
 export interface FileComms {
   /**
    * Uploads a file added to the field (picked, dropped or, in `df-image`, pasted). The identifier it resolves to
-   * becomes the field's value. A rejection is an upload failure.
+   * becomes the field's value. A rejection is an upload failure. While it runs, a bound `control` is `pending`, so the
+   * form's `settled()` and `SubmitAction` wait for the identifier.
    *
    * @param file the file to upload
    * @param progressCallback called with upload progress (e.g. from axios `onUploadProgress`)
@@ -25,8 +26,9 @@ export interface FileComms {
 
   /**
    * delete is called for a temporary upload the field clears or another upload replaces, and for an upload
-   * superseded before it returned. An identifier the field was given, or one that is the bound control's
-   * `originalValue`, is not deleted: clearing the field only sets its value to null
+   * superseded before it returned (by another upload, a clear, a value set on the field, another bound control or,
+   * without a control, the unmount of the component). An identifier the field was given, or one that is the bound
+   * control's `originalValue`, is not deleted: clearing the field only sets its value to null
    *
    * throw {@link FileGoneError} if the backend reports the file identifier is already gone; any other thrown
    * error is treated as a transient failure

@@ -1,5 +1,5 @@
 import Form, { ValidationError } from '@dynamicforms/vue-forms';
-import { computed, onBeforeUnmount, ref, watch, type Ref } from 'vue';
+import { computed, effectScope, onBeforeUnmount, ref, watch, type EffectScope, type Ref } from 'vue';
 
 import { FileComms, FileGoneError } from './df-file.interface';
 import { namespaced } from './error-namespace';
@@ -22,9 +22,15 @@ export interface FileUploadOptions {
  * upload replaces it. An identifier the field was given, or one that became the control's `originalValue` (a saved
  * form), is neither touched nor deleted.
  *
- * Only the latest upload writes into the value. An upload superseded by another upload, a clear or a value set on the
- * field while it runs writes nothing, and the identifier it returns is deleted. A touch that rejects with a
+ * Only the latest upload writes into the value. An upload superseded by another upload, a clear, a value set on the
+ * field or another bound `control` while it runs writes nothing, and the identifier it returns is deleted. An upload
+ * that runs when the component unmounts continues where a `control` is bound and writes its identifier into that
+ * control, unless a value is set on the control first; without a control it is superseded. A touch that rejects with a
  * {@link FileGoneError} clears the field only while the value still holds the touched identifier.
+ *
+ * The latest upload keeps the bound `control` pending with `keepPending()` until it has written its identifier into
+ * the value or failed, so `settled()` of the form waits for it and a `SubmitAction` sends the identifier. A superseded
+ * upload stops keeping it pending when it is superseded: the form does not wait for an identifier it will not hold.
  */
 export function useFileUpload({ value, touched, comms, touchInterval, control }: FileUploadOptions) {
   const settings = useSettings();
@@ -35,15 +41,21 @@ export function useFileUpload({ value, touched, comms, touchInterval, control }:
   const loading = computed(() => !!currentFile.value && progress.value < 100);
 
   const ownUpload = ref<string | null>(null);
-  const temporaryUpload = computed(() => {
+  // the identifier the value holds when it is this component's last upload and not the control's originalValue
+  function temporaryIn(held: string | null, ctrl: Form.FieldBase | undefined) {
     const id = ownUpload.value;
-    if (!id || value.value !== id) return null;
-    const ctrl = control();
+    if (!id || held !== id) return null;
     return ctrl && ctrl.originalValue === id ? null : id;
-  });
+  }
+  const temporaryUpload = computed(() => temporaryIn(value.value, control()));
 
   let uploadSeq = 0;
   let inFlight = false;
+  // stops keeping the bound control pending for the upload in flight
+  let endTracked = () => {};
+  // the control an upload continuing after the unmount writes into, and the scope of the watch that supersedes it
+  let unmountedControl: Form.FieldBase | undefined;
+  let unmountedScope: EffectScope | undefined;
 
   function deleteIgnoringGone(id: string): Promise<void> {
     return comms()
@@ -54,6 +66,9 @@ export function useFileUpload({ value, touched, comms, touchInterval, control }:
   }
 
   function stopUpload() {
+    endTracked();
+    unmountedScope?.stop();
+    unmountedScope = undefined;
     inFlight = false;
     currentFile.value = null;
     progress.value = 0;
@@ -66,16 +81,38 @@ export function useFileUpload({ value, touched, comms, touchInterval, control }:
     value.value = null;
   }
 
-  // a value set on the field from outside supersedes an upload in flight and the file shown for the last one
-  watch(value, (newValue) => {
-    if (inFlight || (currentFile.value && newValue !== ownUpload.value)) {
+  // a value set on the field from outside supersedes an upload in flight and the file shown for the last one; the
+  // watch is synchronous, so a write in the same task as the upload's answer is not overwritten by the answer
+  watch(
+    value,
+    (newValue) => {
+      if (inFlight || (currentFile.value && newValue !== ownUpload.value)) {
+        uploadSeq++;
+        stopUpload();
+      }
+    },
+    { flush: 'sync' },
+  );
+
+  // another bound control supersedes an upload in flight: the control it started on stops waiting for it
+  watch(
+    control,
+    () => {
+      if (!inFlight) return;
       uploadSeq++;
       stopUpload();
-    }
-  });
+    },
+    { flush: 'sync' },
+  );
 
   async function upload(file: File) {
     const seq = ++uploadSeq;
+    endTracked();
+    void control()?.keepPending(
+      new Promise<void>((resolve) => {
+        endTracked = resolve;
+      }),
+    );
     inFlight = true;
     currentFile.value = file;
     progress.value = -1;
@@ -93,13 +130,21 @@ export function useFileUpload({ value, touched, comms, touchInterval, control }:
       deleteIgnoringGone(id);
       return;
     }
-    const replaced = temporaryUpload.value;
+    const ctrl = unmountedControl;
+    const replaced = ctrl ? temporaryIn(ctrl.value, ctrl) : temporaryUpload.value;
     inFlight = false;
     ownUpload.value = id;
-    value.value = id;
-    progress.value = 100;
-    // a picked file concludes the edit: the file dialog and a drop have no blur of the field
-    touched.value = true;
+    if (ctrl) {
+      ctrl.value = id;
+      ctrl.touched = true;
+      stopUpload();
+    } else {
+      value.value = id;
+      progress.value = 100;
+      // a picked file concludes the edit: the file dialog and a drop have no blur of the field
+      touched.value = true;
+      endTracked();
+    }
     if (replaced && replaced !== id) deleteIgnoringGone(replaced);
   }
 
@@ -129,7 +174,32 @@ export function useFileUpload({ value, touched, comms, touchInterval, control }:
         });
     }, interval);
   });
-  onBeforeUnmount(stopTouching);
+  onBeforeUnmount(() => {
+    stopTouching();
+    if (!inFlight) return;
+    const ctrl = control();
+    // without a control nothing receives the identifier: the upload is superseded and its file deleted
+    if (!ctrl) {
+      uploadSeq++;
+      stopUpload();
+      return;
+    }
+    // the upload continues into the control; a value set on the control meanwhile supersedes it. The component's
+    // watches stop with the unmount, so this one runs in a detached scope until the upload ends
+    unmountedControl = ctrl;
+    unmountedScope = effectScope(true);
+    unmountedScope.run(() =>
+      watch(
+        () => ctrl.value,
+        () => {
+          if (!inFlight) return;
+          uploadSeq++;
+          stopUpload();
+        },
+        { flush: 'sync' },
+      ),
+    );
+  });
 
   return { currentFile, progress, loading, upload, clear };
 }

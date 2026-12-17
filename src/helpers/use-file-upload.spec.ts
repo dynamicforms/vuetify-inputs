@@ -8,6 +8,7 @@ import { setFileGoneError, useFileUpload } from './use-file-upload';
 
 import { makeComms, touchGone } from '@/test-utils/files';
 import { mockInjectValues } from '@/test-utils/mock-inject';
+import { isRejecting, respond, RESPONSE_TIMINGS, settleResponses } from '@/test-utils/response-timing';
 
 const GONE = 'The file is gone';
 
@@ -213,15 +214,49 @@ describe('useFileUpload', () => {
       const { value, upload, currentFile } = setup({ comms });
 
       const running = upload(file('a'));
-      value.value = 'other';
-      await nextTick();
+      // the value is set in the same task as the answer arrives, before any watcher flush
       answer.resolve('id-a');
+      value.value = 'other';
       await running;
 
       expect(value.value).toBe('other');
       expect(currentFile.value).toBeNull();
       expect(comms.delete).toHaveBeenCalledWith('id-a');
     });
+
+    it.each(RESPONSE_TIMINGS)(
+      'writes nothing into either control when the bound control is replaced while an upload answering %s runs',
+      async (timing) => {
+        const comms = makeComms(idFromName);
+        let replaced!: () => void;
+        const replacing = new Promise<void>((resolve) => (replaced = resolve));
+        comms.upload = vi.fn(() => replacing.then(() => respond(timing, 'id-a')));
+        const first = new Form.Field<string | null>({ value: null });
+        const second = new Form.Field<string | null>({ value: null });
+        const bound = ref(first);
+        const value = computed({ get: () => bound.value.value, set: (v) => (bound.value.value = v) });
+        const { upload } = useFileUpload({
+          value,
+          touched: ref(false),
+          comms: () => comms,
+          touchInterval: () => undefined,
+          control: () => bound.value,
+        });
+
+        const running = upload(file('a'));
+        expect(first.pending).toBe(true);
+        bound.value = second;
+        await vi.advanceTimersByTimeAsync(0);
+        expect([first.pending, second.pending]).toEqual([false, false]);
+        replaced();
+        await settleResponses();
+        await running;
+
+        expect([first.value, second.value]).toEqual([null, null]);
+        if (isRejecting(timing)) expect(comms.delete).not.toHaveBeenCalled();
+        else expect(comms.delete).toHaveBeenCalledExactlyOnceWith('id-a');
+      },
+    );
 
     it('forgets the uploaded file once a value is set on the field', async () => {
       const { value, upload, currentFile } = setup();
