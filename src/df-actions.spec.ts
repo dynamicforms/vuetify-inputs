@@ -332,7 +332,7 @@ describe('DfActions', () => {
       const name = new Field({ value: '', validators: [new Validators.Required()] });
       const save = new Action({
         value: { name: 'save', label: 'Save', showLabel: true },
-        actions: [new SubmitAction((): Group => form, vi.fn())],
+        actions: [new SubmitAction((): Group => form, vi.fn(), { invalid: 'disable' })],
       });
       const form: Group = new Group({ name, save });
 
