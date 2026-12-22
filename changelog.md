@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.17.8] - 2026-12-22
+
+### Added
+
+- `abandonUpload(control)` supersedes the `df-file` / `df-image` upload running into a bound `control`, also one whose
+  component has unmounted, as a value set on the control does: the identifier the upload returns is deleted through
+  `comms.delete` and the control stops being pending. The control's value is not changed. Without an upload running
+  into the control it does nothing.
+
 ## [0.17.7] - 2026-12-17
 
 ### Added
