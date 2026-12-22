@@ -110,18 +110,19 @@ interface FileComms {
   upload: (file: File, progressCallback?: FileProgressCallback) => Promise<string>;
 
   /**
-   * Called for a temporary upload the field clears or another upload replaces, and for an upload superseded
-   * before it returned (by another upload, a clear, a value set on the field, another bound control, abandonUpload or,
-   * without a control, the unmount of the component). Throw FileGoneError if the backend already reports the identifier as
-   * gone; any other thrown error is treated as transient.
+   * Called for a temporary upload the field clears or another upload replaces, and for an upload
+   * superseded before it returned (by another upload, a clear, a value set on the field, another bound control,
+   * abandonUpload or, without a control, the unmount of the component). Throw FileGoneError if the backend already
+   * reports the identifier as gone; any other thrown error is treated as transient.
    * @param fileIdentifier The identifier that was returned by upload
    */
   delete: (fileIdentifier: string) => Promise<void>;
 
   /**
    * Called periodically to keep a temporary upload active. Throw FileGoneError if the backend reports the
-   * identifier no longer exists — the component then clears the field and, where a `control` is bound, reports an error
-   * of code `vuetify-inputs.file_gone` with the error's `errorText` as its detail. Any other thrown error is treated as transient and left to the consumer.
+   * identifier no longer exists — the component then clears the field and, where a `control` is bound, reports an
+   * error of code `vuetify-inputs.file_gone` with the error's `errorText` as its detail. Any other thrown error is
+   * treated as transient and left to the consumer.
    * @param fileIdentifier The identifier that was returned by upload
    */
   touch: (fileIdentifier: string) => Promise<void>;
