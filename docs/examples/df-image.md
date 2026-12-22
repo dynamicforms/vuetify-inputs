@@ -41,7 +41,7 @@ Otherwise df-file's [FileComms interface](/examples/df-file#filecomms-interface)
 while the field is disabled, is superseded or runs when the component unmounts
 ([value format](/examples/df-file#value-format)), the wait of a form saved while an upload runs
 ([saving while an upload runs](/examples/df-file#saving-while-an-upload-runs)),
-[temporary uploads](/examples/df-file#temporary-uploads) and
+[temporary uploads](/examples/df-file#temporary-uploads), [`abandonUpload`](/examples/df-file#abandonupload) and
 [upload progress and `FileGoneError` handling](/examples/df-file#upload-progress) apply unchanged, with the URL in place
 of the file identifier. A `FileGoneError` from a touch also clears the preview. `getDownloadUrl` is not used.
 

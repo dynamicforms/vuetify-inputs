@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import DfFile from '@/df-file.vue';
 import DfImage from '@/df-image.vue';
-import { FileComms, FileGoneError } from '@/helpers';
+import { abandonUpload, FileComms, FileGoneError } from '@/helpers';
 import { fileList, makeComms, pickFile, pngFile, touchGone } from '@/test-utils/files';
 import {
   collectUnhandledRejections,
@@ -431,6 +431,71 @@ describe.each([
         else expect(comms.delete).toHaveBeenCalledExactlyOnceWith('file-id-1');
       },
     );
+
+    it.each(RESPONSE_TIMINGS.flatMap((timing) => (['mounted', 'unmounted'] as const).map((s) => [timing, s] as const)))(
+      'an abandoned upload answered %s into the control of a %s input is deleted, the value is kept',
+      async (timing, state) => {
+        let abandoned!: () => void;
+        comms.upload = uploadAfter(new Promise<void>((resolve) => (abandoned = resolve)), timing);
+        const { form, control } = uploadForm();
+        control.value = existing;
+        const wrapper = mountInput({ control });
+        const rejections = collectUnhandledRejections();
+        await startPick(wrapper, file());
+        if (state === 'unmounted') wrapper.unmount();
+        expect(form.pending).toBe(true);
+
+        abandonUpload(control);
+        await flushPromises();
+        expect(form.pending).toBe(false);
+        abandoned();
+        await settleResponses();
+
+        expect(await rejections.stop()).toEqual([]);
+        expect(control.value).toBe(existing);
+        if (isRejecting(timing)) expect(comms.delete).not.toHaveBeenCalled();
+        else expect(comms.delete).toHaveBeenCalledExactlyOnceWith('file-id-1');
+        if (state === 'mounted') expect(shownFile(wrapper)).toBe(existing);
+      },
+    );
+
+    it('abandoning a control without an upload running into it changes nothing', async () => {
+      comms.upload = responder('immediate', nextId);
+      const { form, control } = uploadForm();
+      const idle = new Form.Field<string | null>({ value: existing });
+      const wrapper = mountInput({ control, touchInterval: 1_000 });
+      abandonUpload(idle);
+      await pickFile(wrapper, file());
+
+      abandonUpload(control);
+      abandonUpload(idle);
+      await vi.advanceTimersByTimeAsync(1_000);
+      await settleResponses();
+
+      expect(control.value).toBe('file-id-1');
+      expect(idle.value).toBe(existing);
+      expect(form.pending).toBe(false);
+      expect(comms.delete).not.toHaveBeenCalled();
+      expect(comms.touch).toHaveBeenCalledWith('file-id-1');
+      expect(shownFile(wrapper)).toBe(shownWhileUploaded);
+    });
+
+    it.each(RESOLVING_TIMINGS)('a file picked after an abandoned upload is uploaded, answered %s', async (timing) => {
+      comms.upload = uploadAfter(new Promise<void>(() => {}), 'immediate');
+      const { form, control } = uploadForm();
+      const wrapper = mountInput({ control });
+      await startPick(wrapper, file());
+      abandonUpload(control);
+
+      comms.upload = responder(timing, nextId);
+      await startPick(wrapper, file());
+      await settleResponses();
+
+      expect(control.value).toBe('file-id-1');
+      expect(form.pending).toBe(false);
+      expect(comms.delete).not.toHaveBeenCalled();
+      expect(shownFile(wrapper)).toBe(shownWhileUploaded);
+    });
 
     it.each(RESPONSE_TIMINGS)(
       'an upload answered %s after the user cleared the field is deleted, and the form does not wait for it',

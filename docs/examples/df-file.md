@@ -50,6 +50,18 @@ a mounted field. A value set on the control before the upload returns supersedes
 touch the identifier: the form saves it, or the backend expires it. Without a `control` (`v-model` only), the unmount
 supersedes the upload.
 
+[`abandonUpload(control)`](#abandonupload) supersedes the upload running into a bound control, mounted or unmounted,
+without changing the control's value, e.g. when an app loads another record into the same form:
+
+```ts
+import { abandonUpload } from '@dynamicforms/vuetify-inputs';
+
+function loadRecord(record: Member) {
+  abandonUpload(form.fields.avatar); // the upload for the previous record is deleted when it returns
+  form.rebind(record);
+}
+```
+
 ## Saving While an Upload Runs
 
 Where a `control` is bound, the component keeps the control pending with vue-forms'
@@ -75,6 +87,14 @@ The identifier the component's last upload returned is a temporary upload while 
   form is saved), it is no longer touched or deleted. Without a `control`, an uploaded identifier is temporary for as
   long as the field holds it.
 
+## abandonUpload
+
+`abandonUpload(control: FieldBase): void` supersedes the `df-file` or `df-image` upload running into `control`, also
+one whose component has unmounted, as a value set on the control does: the upload writes nothing into the control, the
+identifier it returns is deleted through `comms.delete`, and the control stops being pending for it. The control's
+value is not changed. Without an upload running into `control`, the call does nothing; a finished upload is left in
+the field.
+
 ## FileComms Interface
 
 The `comms` prop requires an object implementing the FileComms interface:
@@ -91,8 +111,8 @@ interface FileComms {
 
   /**
    * Called for a temporary upload the field clears or another upload replaces, and for an upload superseded
-   * before it returned (by another upload, a clear, a value set on the field, another bound control or, without a
-   * control, the unmount of the component). Throw FileGoneError if the backend already reports the identifier as
+   * before it returned (by another upload, a clear, a value set on the field, another bound control, abandonUpload or,
+   * without a control, the unmount of the component). Throw FileGoneError if the backend already reports the identifier as
    * gone; any other thrown error is treated as transient.
    * @param fileIdentifier The identifier that was returned by upload
    */

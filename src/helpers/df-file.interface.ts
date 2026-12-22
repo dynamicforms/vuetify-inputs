@@ -26,9 +26,9 @@ export interface FileComms {
 
   /**
    * delete is called for a temporary upload the field clears or another upload replaces, and for an upload
-   * superseded before it returned (by another upload, a clear, a value set on the field, another bound control or,
-   * without a control, the unmount of the component). An identifier the field was given, or one that is the bound
-   * control's `originalValue`, is not deleted: clearing the field only sets its value to null
+   * superseded before it returned (by another upload, a clear, a value set on the field, another bound control,
+   * `abandonUpload` or, without a control, the unmount of the component). An identifier the field was given, or one
+   * that is the bound control's `originalValue`, is not deleted: clearing the field only sets its value to null
    *
    * throw {@link FileGoneError} if the backend reports the file identifier is already gone; any other thrown
    * error is treated as a transient failure

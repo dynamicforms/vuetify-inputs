@@ -13,6 +13,19 @@ export interface FileUploadOptions {
   control: () => Form.FieldBase | undefined;
 }
 
+// per bound control, the functions that abandon the uploads running into it, mounted or not
+const runningUploads = new WeakMap<Form.FieldBase, Set<() => void>>();
+
+/**
+ * Abandons the `<df-file>`/`<df-image>` upload running into `control`, also one whose component has unmounted, as a
+ * value set on the control would: the upload writes nothing, the identifier it returns is deleted through
+ * `comms.delete` and the control stops being pending for it. The control's value is not changed. Does nothing when no
+ * upload runs into `control`.
+ */
+export function abandonUpload(control: Form.FieldBase): void {
+  [...(runningUploads.get(control) ?? [])].forEach((abandon) => abandon());
+}
+
 /**
  * The upload state of `<df-file>`/`<df-image>`.
  *
@@ -31,6 +44,7 @@ export interface FileUploadOptions {
  * The latest upload keeps the bound `control` pending with `keepPending()` until it has written its identifier into
  * the value or failed, so `settled()` of the form waits for it and a `SubmitAction` sends the identifier. A superseded
  * upload stops keeping it pending when it is superseded: the form does not wait for an identifier it will not hold.
+ * {@link abandonUpload} supersedes the upload running into a bound control, mounted or not.
  */
 export function useFileUpload({ value, touched, comms, touchInterval, control }: FileUploadOptions) {
   const settings = useSettings();
@@ -108,11 +122,23 @@ export function useFileUpload({ value, touched, comms, touchInterval, control }:
   async function upload(file: File) {
     const seq = ++uploadSeq;
     endTracked();
-    void control()?.keepPending(
-      new Promise<void>((resolve) => {
-        endTracked = resolve;
-      }),
-    );
+    const ctrl = control();
+    let resolvePending!: () => void;
+    const pending = new Promise<void>((resolve) => (resolvePending = resolve));
+    void ctrl?.keepPending(pending);
+    const abandon = () => {
+      if (seq !== uploadSeq) return;
+      uploadSeq++;
+      stopUpload();
+    };
+    if (ctrl) {
+      if (!runningUploads.has(ctrl)) runningUploads.set(ctrl, new Set());
+      runningUploads.get(ctrl)!.add(abandon);
+    }
+    endTracked = () => {
+      resolvePending();
+      if (ctrl) runningUploads.get(ctrl)?.delete(abandon);
+    };
     inFlight = true;
     currentFile.value = file;
     progress.value = -1;
@@ -130,13 +156,13 @@ export function useFileUpload({ value, touched, comms, touchInterval, control }:
       deleteIgnoringGone(id);
       return;
     }
-    const ctrl = unmountedControl;
-    const replaced = ctrl ? temporaryIn(ctrl.value, ctrl) : temporaryUpload.value;
+    const target = unmountedControl;
+    const replaced = target ? temporaryIn(target.value, target) : temporaryUpload.value;
     inFlight = false;
     ownUpload.value = id;
-    if (ctrl) {
-      ctrl.value = id;
-      ctrl.touched = true;
+    if (target) {
+      target.value = id;
+      target.touched = true;
       stopUpload();
     } else {
       value.value = id;
